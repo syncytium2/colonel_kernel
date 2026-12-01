@@ -195,6 +195,7 @@ export function analyzeVariants(rec, o) {
 
   const results = variants.map((v, col) => {
     if (!view.analyzable) return { ...v, analyzable: false, reason: view.reason };
+    o.onProgress?.(col, variants.length);
     const r = recoverRegion(view, { col, lambda, win: WIN_S, stability: false });
     const tracePad = new Float64Array(N);
     const s = view.rois[col].samples;
