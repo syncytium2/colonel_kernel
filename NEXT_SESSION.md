@@ -11,6 +11,14 @@
 > [`docs/archive/NEXT_SESSION-history-2026-07-08.md`](docs/archive/NEXT_SESSION-history-2026-07-08.md)
 > — useful background, **not** current state.
 
+## Kernel and STA review (2026-12-01, branch `lab-exclusions`, pushed, not merged)
+
+Both LAB pages now open on the producer dF/F0 only. Resume from the handoff, which holds the
+results and the open decisions and stays out of this public repo:
+`<Dropbox>/darkroom/colonel_kernel/HANDOFF_kernel_apv_cnqx_gz_20261201.txt`.
+Next: Tony picks the example cell and confirms the zeroing window for the figure; then the
+caption and the murderboard (re-vendor first: the copy here is stale).
+
 ## Lab-only raw-fluorescence page (2026-11-16, branch `claude/kernel-viewer-fluorescence-a68sg6`, not merged)
 
 **Taking this over? Read [`docs/handoff-lab-page-2026-11-16.md`](docs/handoff-lab-page-2026-11-16.md) first.**
