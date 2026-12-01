@@ -18,6 +18,7 @@
   import { VARIANT_COLORS_LIGHT, VARIANT_COLORS_DARK, METHODS, kernelFor } from './colors.js';
   import { parseVerdicts, currentVerdict, verdictKey, isStale } from './verdicts.js';
   import { riseCrossingLag, indexAtLag } from './timing.js';
+  import KernelFit from './KernelFit.svelte';
 
   const scheme = typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   let dark = $state(!!scheme?.matches);
@@ -46,6 +47,13 @@
   const T50_HELP = 'lag where the curve last crosses half its peak height (from zero) on the way up to the peak; — when it never falls below half inside the window';
   let showSettings = $state(true);
   let showLegend = $state(true);
+  let fitOpen = $state(''); // file name of the row whose clean-and-fit panel is open
+  let focusRow = $state(''); // file name of the one recording shown; '' = all (Tony, 2026-11-23)
+  // Legend "only": show one extraction; pressed again, show them all.
+  const onlyVariant = (id) => {
+    const isOnly = !hidden[id] && VARIANT_IDS.every((x) => x === id || hidden[x]);
+    hidden = isOnly ? {} : Object.fromEntries(VARIANT_IDS.filter((x) => x !== id).map((x) => [x, true]));
+  };
 
   // Parsed recordings are large; they live outside reactive state.
   const recs = new Map();
@@ -199,7 +207,9 @@
   const yAuto = $derived.by(() => {
     let lo = 0;
     let hi = 0;
-    const from = scaleFrom && bands[scaleFrom] ? [bands[scaleFrom]] : Object.values(bands);
+    // A focused recording scales to itself unless a scale row was chosen.
+    const pick = scaleFrom && bands[scaleFrom] ? scaleFrom : focusRow && bands[focusRow] ? focusRow : '';
+    const from = pick ? [bands[pick]] : Object.values(bands);
     for (const b of from) {
       for (const band of [b.kernel, b.sta]) {
         for (const sr of band?.series ?? []) {
@@ -259,6 +269,10 @@
     <div class="titlerow">
       <h2>Kernel review</h2>
       {#if loading || computing}<span class="busy">{loading || computing}…</span>{/if}
+      {#if focusRow}
+        <span class="focusnote">focused on {rows.find((r) => r.name === focusRow)?.sliceId}</span>
+        <button class="fold" onclick={() => (focusRow = '')}>show all recordings</button>
+      {/if}
       <!-- Fold controls on the right, where the tabs' fold is (Tony, 2026-11-20). -->
       <button class="fold" class:on={showSettings} style="margin-left: auto" onclick={() => (showSettings = !showSettings)}>{showSettings ? '▾' : '▸'} settings</button>
       <button class="fold" class:on={showLegend} onclick={() => (showLegend = !showLegend)}>{showLegend ? '▾' : '▸'} legend</button>
@@ -292,10 +306,13 @@
     <div class="legend">
       {#each VARIANT_IDS as id (id)}
         {@const label = Object.values(results).find((x) => x.result)?.result.variants.find((v) => v.id === id)?.label ?? id}
-        <label class="check" title={label}>
-          <input type="checkbox" checked={!hidden[id]} onchange={(e) => (hidden = { ...hidden, [id]: !e.currentTarget.checked })} />
-          <span class="swatch" style:--c={COLORS[id]}></span><b>{SHORT[id] ?? id}</b><span class="full">{label}</span>
-        </label>
+        <span class="legenditem">
+          <label class="check" title={label}>
+            <input type="checkbox" checked={!hidden[id]} onchange={(e) => (hidden = { ...hidden, [id]: !e.currentTarget.checked })} />
+            <span class="swatch" style:--c={COLORS[id]}></span><b>{SHORT[id] ?? id}</b><span class="full">{label}</span>
+          </label>
+          <button class="only" title="Show only this extraction; press again to show all" onclick={() => onlyVariant(id)}>only</button>
+        </span>
       {/each}
     </div>
     {/if}
@@ -306,6 +323,7 @@
     <div class="colhead">Recovered kernel, {METHODS.find((m) => m.id === method).label}</div>
     <div class="colhead">Spike-triggered average</div>
     {#each rows as r, k (r.name)}
+      {#if !focusRow || focusRow === r.name}
       {@const res = results[r.name]}
       {@const b = bands[r.name]}
       {@const vd = verdictFor(r, res)}
@@ -334,6 +352,8 @@
           <span class="num">{rr.masked.nFrames ? `${rr.masked.nFrames} frames masked` : ''}</span>
           <span class="num">{a ? `STA events ${a.nAccepted} of ${a.nEvents}` : ''}</span>
           <span class="extra">
+            <button class="fold" class:on={focusRow === r.name} title="Show only this recording; press again to show all" onclick={() => (focusRow = focusRow === r.name ? '' : r.name)}>focus</button>
+            {#if rr.variants.some((v) => v.analyzable)}<button class="fold" class:on={fitOpen === r.name} onclick={() => (fitOpen = fitOpen === r.name ? '' : r.name)}>clean + fit</button>{/if}
             {#if clippedIn(b)}<span class="err">clipped by the {yManual ? 'typed amplitude axis' : `axis set from ${scaleRow?.sliceId}`}</span>{/if}
             {#if !rr.variants.some((v) => v.analyzable)}<span class="err">{rr.variants[0]?.reason}</span>{/if}
           </span>
@@ -384,6 +404,14 @@
           <p class="note">no spike passed the STA's overlap rule in this window</p>
         {/if}
       </div>
+      {#if fitOpen === r.name && res?.result}
+        {#key `${r.name}-${r.roiIndex}-${windowName}-${lambda}-${pensubK}`}
+          <KernelFit sliceId={r.sliceId} variants={res.result.variants.filter((v) => v.analyzable)}
+            recoverCentered={() => analyzeVariants(recs.get(r.name), { roiIndex: r.roiIndex, startS: res.window.startS, endS: res.window.endS, lambda: Number(lambda), pensubK: Number(pensubK), centerTrace: true }).variants.filter((v) => v.analyzable)}
+            initialMethod={method} colors={COLORS} shortNames={SHORT} {dark} onClose={() => (fitOpen = '')} />
+        {/key}
+      {/if}
+      {/if}
     {/each}
   </div>
 </div>
@@ -402,6 +430,9 @@
   .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; }
   .legend b { font-weight: 600; }
   .legend .full { color: var(--text); font-size: 11.5px; margin-left: 4px; }
+  .legenditem { display: inline-flex; align-items: center; gap: 5px; }
+  .only { font: 11px inherit; color: var(--text-h); background: transparent; border: 1px solid var(--border); border-radius: 3px; padding: 0 5px; cursor: pointer; }
+  .focusnote { font-weight: 600; font-size: 12.5px; }
   .check { display: flex; align-items: center; gap: 5px; font-size: 12.5px; }
   .swatch { display: inline-block; flex: none; width: 18px; height: 0; border-top: 3px solid var(--c); vertical-align: middle; }
   .busy { font-style: italic; font-size: 12.5px; }

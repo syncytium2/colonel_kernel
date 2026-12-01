@@ -118,10 +118,13 @@ function againstTruth(kernel, truth) {
  * @param {number} [o.lambda] free-vector regularization
  * @param {number} [o.pensubK]
  * @param {boolean} [o.parametric] also keep the parametric fit (it is always computed)
+ * @param {boolean} [o.centerTrace] subtract from each trace one constant, its mean over the
+ *   unmasked frames of the window, before recovery. Y-axis only: no frame, spike or lag moves.
+ *   Lab-only and off by default (Tony, 2026-11-23); core/ recovery and ADR-0017 are unchanged.
  * @returns {object} { window, times, spikeTimes, masked, variants:[...] }
  */
 export function analyzeVariants(rec, o) {
-  const { roiIndex, startS, endS, lambda = 0.002, pensubK } = o;
+  const { roiIndex, startS, endS, lambda = 0.002, pensubK, centerTrace = false } = o;
   const { i0, i1 } = windowIndices(rec.time, startS, endS);
   if (i1 - i0 < 2 * Math.round(WIN_S / rec.dt) + 2) {
     throw new Error(`window ${startS}-${endS} s holds ${i1 - i0} frames: too short for a +/-${WIN_S} s kernel`);
@@ -173,7 +176,20 @@ export function analyzeVariants(rec, o) {
     rois: variants.map((v) => {
       const samples = Float64Array.from(v.samples);
       for (const i of maskIdx) samples[i] = NaN;
-      return { id: v.id, samples };
+      let centeredBy = 0;
+      if (centerTrace) {
+        let sum = 0;
+        let count = 0;
+        for (let i = 0; i < samples.length; i++) {
+          if (Number.isFinite(samples[i])) {
+            sum += samples[i];
+            count++;
+          }
+        }
+        if (count) centeredBy = sum / count;
+        for (let i = 0; i < samples.length; i++) samples[i] -= centeredBy;
+      }
+      return { id: v.id, samples, centeredBy };
     }),
   };
 
@@ -188,6 +204,7 @@ export function analyzeVariants(rec, o) {
     return {
       ...v,
       samples: view.rois[col].samples,
+      centeredBy: view.rois[col].centeredBy,
       analyzable: true,
       reason: null,
       fv: r.fv,

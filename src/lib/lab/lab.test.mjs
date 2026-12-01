@@ -10,6 +10,7 @@ import { simulateRaw, simulatedLabRecording, producerBridge } from './simulate.j
 import { analyzeVariants, analysisWindows, windowIndices, bridgedSpans } from './compare.js';
 import { verdictLine, parseVerdicts, currentVerdict, verdictKey, isStale, VERDICT_HEADER } from './verdicts.js';
 import { riseCrossingLag, indexAtLag } from './timing.js';
+import { anchorOffset, fitKernel, responseFractionAt } from './kernelfit.js';
 
 let passed = 0;
 let failed = 0;
@@ -134,6 +135,21 @@ const file = await simulatedLabRecording();
   const other = analyzeVariants(rec, { roiIndex: 1, startS: w.startS, endS: w.endS });
   ok(other.variants[0].shaped.peakAmp < 0.3 * by.frozen.shaped.peakAmp, 'an uncoupled ROI gives a far smaller kernel than the target');
 
+  // Trace centering is one constant on the y-axis, and off unless asked for.
+  const centered = analyzeVariants(rec, { roiIndex: 0, startS: w.startS, endS: w.endS, centerTrace: true });
+  ok(a.variants.every((v) => v.centeredBy === 0), 'centering is off by default');
+  ok(centered.spikeTimes.length === a.spikeTimes.length && centered.spikeTimes.every((t, i) => t === a.spikeTimes[i]) && centered.times === undefined === (a.times === undefined), 'centering moves no spike');
+  ok(centered.variants.every((v, c) => {
+    let m = 0, n = 0, same = true;
+    v.samples.forEach((x, i) => {
+      if (!Number.isFinite(x)) return;
+      m += x;
+      n++;
+      if (Math.abs(x + v.centeredBy - a.variants[c].samples[i]) > 1e-9) same = false;
+    });
+    return same && Math.abs(m / n) < 1e-9;
+  }), 'each centered trace is the original minus one constant, with mean zero');
+
   const bv = buildVariants({ soma: roiColumn(rec.traces.raw_soma, rec.nFrames, 0), pen: null, dt: rec.dt, i0: 0, i1: 100 });
   ok(bv.map((v) => v.id).join(' ') === 'frozen dff dff-prct', 'without a penumbra trace the penumbra variants are absent');
 }
@@ -233,6 +249,35 @@ const file = await simulatedLabRecording();
   ok(Number.isNaN(riseCrossingLag([0, -0.5, -1], [0, 0.1, 0.2], 2)), 'a peak at or below zero: no answer');
   ok(Number.isNaN(riseCrossingLag([0, NaN, 0.8, 1.0], [0, 0.1, 0.2, 0.3], 3)), 'a missing sample before the crossing: no answer');
   ok(indexAtLag(times, 0.21) === 5 && indexAtLag(times, NaN) === -1, 'indexAtLag finds the nearest sample');
+}
+
+console.log('kernel clean and fit');
+{
+  const dt = 0.1;
+  const lags = Array.from({ length: 101 }, (_, i) => (i - 50) * dt);
+  const planted = (a, tau, ton, t0, level) => {
+    let p = 0;
+    return lags.map((l) => {
+      if (l < t0 - 1e-9) return level;
+      const k = Math.round((l - t0) / dt);
+      const c = Math.exp(-(k * dt) / tau);
+      p = ton > 0 ? c + (p - c) * Math.exp(-dt / ton) : c;
+      return level + a * p;
+    });
+  };
+  const y = planted(0.01, 1.5, 0.2, -0.2, 0.003);
+  const f = fitKernel(lags, y, { fitOffset: true });
+  ok(Math.abs(f.a / 0.01 - 1) < 0.02 && Math.abs(f.tau / 1.5 - 1) < 0.02 && Math.abs(f.ton - 0.2) < 0.02, 'a free offset recovers a, tau and ton', JSON.stringify([f.a, f.tau, f.ton]));
+  ok(Math.abs(f.t0 + 0.2) < 1e-9 && Math.abs(f.offset - 0.003) < 1e-4, 'and the onset and the offset', JSON.stringify([f.t0, f.offset]));
+  const an = anchorOffset(lags, lags.map((l) => (l < 0 ? 2 : 4)), [[-0.5, -0.3], [3.9, 4.1]]);
+  ok(an.n === 6 && Math.abs(an.offset - 3) < 1e-12, 'the anchor offset is the mean of the anchor samples');
+  const slow = planted(0.01, 3, 0, 0, 0);
+  const z = anchorOffset(lags, slow, [[-0.5, -0.3], [3.9, 4.1]]).offset;
+  const biased = fitKernel(lags, slow, { offset: z });
+  ok(biased.tau < 2.55, 'a late anchor shortens a slow planted tau, as the page warns', String(biased.tau));
+  ok(responseFractionAt(biased, 4, dt) > 0.05, 'the warning quantity is above its threshold there');
+  const lim = fitKernel(lags, lags.map((l) => (l >= 0 ? 0.01 : 0)), { fitOffset: false });
+  ok(lim.atBound.includes('tau'), 'a flat response is reported at the tau limit');
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
