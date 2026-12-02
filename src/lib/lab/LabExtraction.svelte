@@ -341,9 +341,29 @@
 
   // Calcium (the producer's dF/F0, else this page's) above the APs the recovery used, on one time axis.
   let calZoom = $state(null);
+  // Draws the extractions ticked under "extractions", styled as in the kernel panel: the primary on top
+  // and setting the y axis, the others faint beneath it (Tony, 2026-12-02: the plot ignored the ticks).
+  // Nothing ticked: the producer's dF/F0, else this page's.
   const calcium = $derived.by(() => {
-    const v = result && (result.variants.find((x) => x.id === 'file-dff') ?? result.variants.find((x) => x.id === 'dff'));
-    return v ? { ys: Array.from(v.samples, (x) => (Number.isFinite(x) ? x : null)), color: COLORS[v.id], label: v.label } : null;
+    if (!result) return null;
+    const ys = (v) => Array.from(v.samples, (x) => (Number.isFinite(x) ? x : null));
+    let series, label;
+    if (shown.length) {
+      series = shown.map((v) => ({ ys: ys(v), ...pen(v, 1) }));
+      label = [...shown].reverse().map((v) => v.label).join('; ');
+    } else {
+      const v = result.variants.find((x) => x.id === 'file-dff') ?? result.variants.find((x) => x.id === 'dff');
+      if (!v) return null;
+      series = [{ ys: ys(v), stroke: COLORS[v.id], width: 1 }];
+      label = v.label;
+    }
+    let lo = Infinity, hi = -Infinity;
+    for (const s of series) {
+      if (s.ghost) continue;
+      for (const y of s.ys) if (y != null) { if (y < lo) lo = y; if (y > hi) hi = y; }
+    }
+    const pad = 0.05 * (hi - lo || 1);
+    return { series, label, yRange: Number.isFinite(lo) ? [Math.min(lo, 0) - pad, hi + pad] : null };
   });
 
   // One full-height tick per AP at its exact time. Bars one frame wide are thinner than a pixel here.
@@ -586,9 +606,9 @@
       {#if calcium}
         {@render head('calcium', `Calcium (${calcium.label}) and action potentials; drag to zoom, double-click to reset`)}
         {#if !fold.calcium}
-          {#key `${dark}`}
+          {#key `${dark}-${calcium.series.length}`}
             <div>
-              <Plot axisColor="var(--text-h)" gridColor="var(--border)" xs={Array.from(result.times)} ys={calcium.ys} color={calcium.color}
+              <Plot axisColor="var(--text-h)" gridColor="var(--border)" xs={Array.from(result.times)} seriesList={calcium.series} yRange={calcium.yRange}
                 xRange={calZoom ?? xRange} yAxisSize={56} padRight={16} showXAxis={false} syncKey="labca" cursorPoints={false} zeroLine
                 zoomable onZoom={(a, b) => (calZoom = a == null ? null : [a, b])} yLabel="dF/F₀" height={150} />
               <Plot axisColor="var(--text-h)" gridColor="var(--border)" xs={apTicks.xs} ys={apTicks.ys} color="var(--series-spikes)"

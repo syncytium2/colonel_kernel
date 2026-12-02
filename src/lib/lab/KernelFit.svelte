@@ -9,13 +9,24 @@
   import { kernelFor, METHODS } from './colors.js';
   import { kernelLags, anchorOffset, fitKernel, responseFractionAt } from './kernelfit.js';
 
-  let { sliceId, variants, recoverCentered, initialMethod, colors, shortNames, dark = false, onClose } = $props();
+  // `selected`: the extraction ids ticked on the page. The panel follows them whenever they change
+  // (Tony, 2026-12-02: ticking soma on the page did not reach this panel); its own ticks below
+  // still narrow or widen what it shows until the page's ticks change again.
+  let { sliceId, variants, selected = [], recoverCentered, initialMethod, colors, shortNames, dark = false, onClose } = $props();
   // uPlot draws to a canvas, which cannot read CSS variables in a series colour.
   const rawInk = $derived(dark ? '#9a9a9a' : '#777777');
   const fitInk = $derived(dark ? '#ffffff' : '#000000');
 
   let method = $state(initialMethod);
-  let shown = $state({ [variants.some((v) => v.id === 'file-dff') ? 'file-dff' : variants[0].id]: true });
+  const fromPage = () => {
+    const ids = selected.filter((id) => variants.some((v) => v.id === id));
+    if (!ids.length) ids.push(variants.some((v) => v.id === 'file-dff') ? 'file-dff' : variants[0].id);
+    return Object.fromEntries(ids.map((id) => [id, true]));
+  };
+  let shown = $state({});
+  $effect.pre(() => {
+    shown = fromPage();
+  });
   let showRaw = $state(true);
   let showCleaned = $state(true);
   let showFit = $state(true);

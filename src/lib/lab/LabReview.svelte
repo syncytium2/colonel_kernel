@@ -433,7 +433,7 @@
       </div>
       {#if fitOpen === r.name && res?.result}
         {#key `${r.name}-${r.roiIndex}-${windowName}-${lambda}-${pensubK}`}
-          <KernelFit sliceId={r.sliceId} variants={res.result.variants.filter((v) => v.analyzable)}
+          <KernelFit sliceId={r.sliceId} variants={res.result.variants.filter((v) => v.analyzable)} selected={shownOf(res).map((v) => v.id)}
             recoverCentered={() => analyzeVariants(recs.get(r.name), { roiIndex: r.roiIndex, startS: res.window.startS, endS: res.window.endS, lambda: Number(lambda), pensubK: Number(pensubK), centerTrace: true }).variants.filter((v) => v.analyzable)}
             initialMethod={method} colors={COLORS} shortNames={SHORT} {dark} onClose={() => (fitOpen = '')} />
         {/key}
