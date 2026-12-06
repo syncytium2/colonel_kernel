@@ -12,6 +12,25 @@ deployed.** Seven commits, `168f910` to this one.
 > [ADR-0053](adr/0053-lab-only-raw-fluorescence-page.md) and
 > [the contract](lab-recording-contract.md) before either is treated as settled.
 
+## CLOSED 2026-12-06: this branch is superseded. Work from `lab-exclusions`.
+
+The cloud session that wrote this branch ended on 2026-12-06. Nothing below is current.
+
+- **The live work is on branch `lab-exclusions`**, which forked from this branch at `4a4a570`
+  and has gone its own way since (kernel extraction and kernel review pages, contract
+  **version 2**, ADR-0055). As of 2026-12-06 its owner is the session "mac kernel contract".
+- **The last commit here, `afd672b`, is NOT on `lab-exclusions` and should not be merged
+  into it.** It made the reader bridge excluded stretches itself. Version 2 decided the
+  opposite: the producer cleans and the reader never does, and a file carrying `exclusions`
+  is refused. The two would clean twice.
+- **Nothing on this branch was ever run on a real recording by the session that wrote it.**
+- Open on 2026-12-06, with the Mac session and "065 interface2 disparity": the format,
+  slice list and output folder for the klab export from interface2's export-r4. Three
+  recommendations were sent to both; Tony had not ruled on them.
+- This branch can be deleted once Tony agrees nothing on it is wanted. `afd672b`'s tests for
+  bridging (`lab.test.mjs`, "exclusions are applied BEFORE any baseline") may be worth a
+  look if interface2's bridging ever needs an independent check.
+
 ## Update, later on 2026-11-16: read this before the rest
 
 A review from the 065 colonel_kernel session, and interface2's reply
