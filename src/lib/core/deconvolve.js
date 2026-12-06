@@ -129,14 +129,140 @@ export function extractSymmetric(latent, windowSamples, dt) {
   return { samples, zeroIndex: windowSamples, dt, times };
 }
 
+/** True when a mask is given and leaves out at least one frame. */
+export function maskLeavesOut(mask) {
+  if (!mask) return false;
+  for (let i = 0; i < mask.length; i++) if (!mask[i]) return true;
+  return false;
+}
+
+/**
+ * MASKED deconvolution: the same regularized least-squares problem as
+ * `deconvolveCircular`, with the frames the mask leaves out removed from the comparison
+ * between trace and model. Every spike stays in the model, so a spike inside or beside a
+ * stretch with no data still explains the calcium it leaves in the frames that do count, and
+ * the missing frames are never treated as an observed value (Tony, 2026-12-06; contract v3).
+ *
+ *   minimize  ‖ m ⊙ (s ⊛ h − y) ‖² + λ‖L h‖² + 1e-12‖h‖²
+ *
+ * With m all ones this is exactly the problem `deconvolveCircular` solves in closed form. With
+ * frames left out it is no longer diagonal in frequency, so it is solved by preconditioned
+ * conjugate gradients on the normal equations, every operator applied by FFT, preconditioned by
+ * that closed-form inverse. With nothing left out the preconditioner is the exact inverse and the
+ * first iterate is the closed-form answer.
+ *
+ * @param {ArrayLike<number>} trace length N; values at left-out frames are ignored
+ * @param {ArrayLike<number>} spikeDensity length N
+ * @param {number} lambda ≥ 0
+ * @param {ArrayLike<number>} mask length N; 1 = the frame is data, 0 = leave it out
+ * @param {{ tol?: number, maxIter?: number }} [opts]
+ * @returns {{ latent: Float64Array, iterations: number, converged: boolean, relResidual: number }}
+ */
+export function deconvolveMasked(trace, spikeDensity, lambda, mask, { tol = 1e-10, maxIter = 1000 } = {}) {
+  const N = trace.length;
+  if (spikeDensity.length !== N || mask.length !== N) throw new Error('deconvolveMasked: length mismatch');
+  if ((N & (N - 1)) !== 0) throw new Error('deconvolveMasked: length must be a power of two');
+  const fft = new FFT(N);
+  const S = forwardFFT(fft, spikeDensity);
+  const reg = new Float64Array(N); // λ|Lap|² + 1e-12, per bin
+  const den = new Float64Array(N); // |S|² + reg: the unmasked operator, diagonal in frequency
+  for (let k = 0; k < N; k++) {
+    const c = Math.cos((2 * Math.PI * k) / N);
+    reg[k] = lambda * (2 - 2 * c) ** 2 + 1e-12;
+    den[k] = S[2 * k] ** 2 + S[2 * k + 1] ** 2 + reg[k];
+  }
+  const m = Float64Array.from(mask, (v) => (v ? 1 : 0));
+
+  // Sᵀ(m ⊙ r) for a real r given in time, returned in frequency.
+  const corrMasked = (r) => {
+    const x = new Float64Array(N);
+    for (let i = 0; i < N; i++) x[i] = m[i] ? r[i] : 0;
+    const R = forwardFFT(fft, x);
+    const out = fft.createComplexArray();
+    for (let k = 0; k < N; k++) {
+      const sr = S[2 * k], si = S[2 * k + 1];
+      out[2 * k] = sr * R[2 * k] + si * R[2 * k + 1];
+      out[2 * k + 1] = sr * R[2 * k + 1] - si * R[2 * k];
+    }
+    return out;
+  };
+  // A h = Sᵀ m S h + reg h.
+  const applyA = (h) => {
+    const H = forwardFFT(fft, h);
+    const SH = fft.createComplexArray();
+    for (let k = 0; k < N; k++) {
+      const sr = S[2 * k], si = S[2 * k + 1];
+      SH[2 * k] = sr * H[2 * k] - si * H[2 * k + 1];
+      SH[2 * k + 1] = sr * H[2 * k + 1] + si * H[2 * k];
+    }
+    const out = corrMasked(inverseFFTReal(fft, SH));
+    for (let k = 0; k < N; k++) {
+      out[2 * k] += reg[k] * H[2 * k];
+      out[2 * k + 1] += reg[k] * H[2 * k + 1];
+    }
+    return inverseFFTReal(fft, out);
+  };
+  const precond = (r) => {
+    const R = forwardFFT(fft, r);
+    for (let k = 0; k < N; k++) {
+      R[2 * k] /= den[k];
+      R[2 * k + 1] /= den[k];
+    }
+    return inverseFFTReal(fft, R);
+  };
+  const dot = (a, b) => {
+    let s = 0;
+    for (let i = 0; i < N; i++) s += a[i] * b[i];
+    return s;
+  };
+
+  const b = inverseFFTReal(fft, corrMasked(trace));
+  const bNorm = Math.sqrt(dot(b, b));
+  if (!(bNorm > 0)) return { latent: new Float64Array(N), iterations: 0, converged: true, relResidual: 0 };
+
+  const x = precond(b);
+  const Ax = applyA(x);
+  const r = new Float64Array(N);
+  for (let i = 0; i < N; i++) r[i] = b[i] - Ax[i];
+  let z = precond(r);
+  const p = Float64Array.from(z);
+  let rz = dot(r, z);
+  let rel = Math.sqrt(dot(r, r)) / bNorm;
+  let it = 0;
+  while (rel > tol && it < maxIter) {
+    const Ap = applyA(p);
+    const alpha = rz / dot(p, Ap);
+    for (let i = 0; i < N; i++) {
+      x[i] += alpha * p[i];
+      r[i] -= alpha * Ap[i];
+    }
+    it++;
+    rel = Math.sqrt(dot(r, r)) / bNorm;
+    if (rel <= tol) break;
+    z = precond(r);
+    const rzNew = dot(r, z);
+    const beta = rzNew / rz;
+    rz = rzNew;
+    for (let i = 0; i < N; i++) p[i] = z[i] + beta * p[i];
+  }
+  return { latent: x, iterations: it, converged: rel <= tol, relResidual: rel };
+}
+
 /**
  * Full recovery: trace + spike density → symmetric recovered kernel.
+ * With a `mask` that leaves frames out, the masked problem is solved instead
+ * (`deconvolveMasked`) and the result carries `solver`; without one, or with a mask that
+ * leaves nothing out, the closed form runs exactly as before.
  * @param {ArrayLike<number>} trace length N (power of two)
  * @param {ArrayLike<number>} spikeDensity length N
- * @param {{ windowSamples: number, dt: number, lambda?: number }} opts
- * @returns {{ samples: Float64Array, zeroIndex: number, dt: number, times: Float64Array }}
+ * @param {{ windowSamples: number, dt: number, lambda?: number, mask?: ArrayLike<number> }} opts
+ * @returns {{ samples: Float64Array, zeroIndex: number, dt: number, times: Float64Array, solver?: object }}
  */
-export function recoverKernel(trace, spikeDensity, { windowSamples, dt, lambda = 0 }) {
+export function recoverKernel(trace, spikeDensity, { windowSamples, dt, lambda = 0, mask = null }) {
+  if (maskLeavesOut(mask)) {
+    const { latent, ...solver } = deconvolveMasked(trace, spikeDensity, lambda, mask);
+    return { ...extractSymmetric(latent, windowSamples, dt), solver };
+  }
   const latent = deconvolveCircular(trace, spikeDensity, lambda);
   return extractSymmetric(latent, windowSamples, dt);
 }

@@ -16,10 +16,11 @@ import { mulberry32, gaussian } from '../core/noise.js';
 import { encodeArray, LAB_FORMAT, LAB_VERSION } from './recording.js';
 
 /**
- * THE PRODUCER'S cleaning step, modelled here so tests can build a version-2 file: frames
- * first..last (0-based, inclusive) of a trace are replaced by a straight line between the good
- * neighbours, held flat at the one neighbour at either end, as the archive's `blankfix` does.
- * The page never calls this: interface2 cleans its own exports (contract v2).
+ * THE PRODUCER'S bridge, modelled here for tests: frames first..last (0-based, inclusive) of a
+ * trace are replaced by a straight line between the good neighbours, held flat at the one
+ * neighbour at either end, as the archive's `blankfix` does. Under contract v3 the producer
+ * bridges only to compute F0 (a8d8) and ships the blanked frames as NaN; tests use this to
+ * check that the page's own F0 over a gap matches F0 over the producer's bridge.
  * @param {ArrayLike<number>} x one trace, whole recording
  * @param {{first:number, last:number}[]} runs
  * @returns {Float64Array} a copy
@@ -168,7 +169,7 @@ export function simulateRaw(overrides = {}) {
   return { params: p, n, time, spikes: Float64Array.from(spikes), soma, pen, truth: { samples: truth, zeroIndex: ws, dt: p.dt } };
 }
 
-/** The simulated recording as a lab recording file object (contract version 2, nothing cleaned). */
+/** The simulated recording as a lab recording file object (contract version 3, nothing cleaned). */
 export async function simulatedLabRecording(overrides = {}) {
   const s = simulateRaw(overrides);
   const p = s.params;
@@ -202,6 +203,6 @@ export async function simulatedLabRecording(overrides = {}) {
       note: `planted: double exponential, tau rise ${p.tauRise} s, tau decay ${p.tauDecay} s, peak ${p.apAmp} dF/F0 per action potential; soma carries ${p.kTrue} x neuropil`,
       kernel: { samples: await encodeArray(s.truth.samples), zero_index: s.truth.zeroIndex, dt_s: s.truth.dt },
     },
-    provenance: { tool: 'colonel_kernel src/lib/lab/simulate.js', created: null, note: 'simulated; not a recording' },
+    provenance: { tool: 'colonel_kernel src/lib/lab/simulate.js', created: null, export_run: 'simulated', note: 'simulated; not a recording' },
   };
 }

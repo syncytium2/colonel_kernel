@@ -4,10 +4,12 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-import { barF, minBarF, dFoverF0, prctFilt, f0Samples, buildVariants } from './extraction.js';
+import { barF, minBarF, dFoverF0, prctFilt, f0Samples, buildVariants, bridgeGapsForF0 } from './extraction.js';
 import { parseLabRecording, encodeArray, roiColumn, LAB_FORMAT } from './recording.js';
 import { simulateRaw, simulatedLabRecording, producerBridge } from './simulate.js';
-import { analyzeVariants, analysisWindows, windowIndices, bridgedSpans } from './compare.js';
+import { analyzeVariants, analysisWindows, windowIndices, producerSpans, GAP_GUARD_S } from './compare.js';
+import { recoverRegion } from '../core/region-recovery.js';
+import { gridFromTimeColumn } from '../core/timebase.js';
 import { verdictLine, parseVerdicts, currentVerdict, verdictKey, isStale, VERDICT_HEADER } from './verdicts.js';
 import { riseCrossingLag, indexAtLag } from './timing.js';
 import { anchorOffset, fitKernel, responseFractionAt } from './kernelfit.js';
@@ -90,6 +92,8 @@ const file = await simulatedLabRecording();
 
   const clone = () => JSON.parse(JSON.stringify(file));
   await refuses(() => { const j = clone(); j.version = 1; return parseLabRecording(j); }, /version/, 'refuses version 1 (raw plus exclusions, cleaned by the reader)');
+  await refuses(() => { const j = clone(); j.version = 2; return parseLabRecording(j); }, /version/, 'refuses version 2 (blanks shipped bridged)');
+  await refuses(() => { const j = clone(); delete j.provenance.export_run; return parseLabRecording(j); }, /export_run/, 'refuses a file that does not name its export run');
   await refuses(() => { const j = clone(); j.format = 'x'; return parseLabRecording(j); }, /not a lab recording/, 'refuses another format');
   await refuses(async () => {
     const j = clone();
@@ -154,61 +158,136 @@ const file = await simulatedLabRecording();
   ok(bv.map((v) => v.id).join(' ') === 'frozen dff dff-prct', 'without a penumbra trace the penumbra variants are absent');
 }
 
-// ---- contract v2: the producer cleans, the page reads the manifest (2026-11-17) ------------
+// ---- contract v3: blanks are gaps, the page reads the manifest (Tony, 2026-12-06) ----------
 {
-  // The modelled producer step (the page never calls it).
+  // The modelled producer bridge (a8d8: for F0 only; the page never calls it).
   const x = Float64Array.from([0, 1, 2, 99, 99, 99, 6, 7, 8, 9]);
   const b = producerBridge(x, [{ first: 3, last: 5 }]);
   ok(b[3] === 3 && b[4] === 4 && b[5] === 5 && x[3] === 99, 'producer bridge: an interior run becomes a straight line; input untouched');
   const e = producerBridge(x, [{ first: 0, last: 1 }, { first: 9, last: 9 }]);
   ok(e[0] === 2 && e[1] === 2 && e[9] === 8, 'producer bridge: a run at either end is held at its one good neighbour');
+  const g = bridgeGapsForF0(Float64Array.from([NaN, NaN, 2, 3, NaN, NaN, NaN, 7, NaN]));
+  ok(g[0] === 2 && g[1] === 2 && g[4] === 4 && g[6] === 6 && g[8] === 7, "the page's F0 bridge over NaN is the producer's bridge");
 
-  const clone = () => JSON.parse(JSON.stringify(file));
-  const entry = (o) => ({ method: 'linear-bridge', reason: 'r', rule: '', called_by: 'test', rois: 'ALL', ...o });
-  // Frames are 1-based: time[i] = (i-1)*0.1 s in the simulation, so 700 s is frame 7001.
-  const scoped = clone();
-  scoped.cleaning = [
-    entry({ start_s: 700, end_s: 720, first_frame: 7001, last_frame: 7201 }),
-    entry({ start_s: 900, end_s: 910, first_frame: 9001, last_frame: 9101, rois: ['roi2'] }),
-    { method: 'roi-dropped', rois: ['roi7'], reason: 'duplicate pick', rule: '', called_by: 'test', start_s: null, end_s: null, first_frame: null, last_frame: null },
-  ];
-  const rs = await parseLabRecording(scoped);
-  ok(rs.bridged.length === 2 && rs.bridged[0].rois === null && rs.bridged[1].rois.has(1) && rs.bridged[0].firstFrame === 7000, 'cleaning: ALL is null, ["roi2"] is column 1, frames read 0-based');
-  ok(rs.dropped.length === 1 && rs.dropped[0].labels[0] === 'roi7', 'a roi-dropped entry is carried');
-  ok(bridgedSpans(rs, 0).length === 1 && bridgedSpans(rs, 1).length === 2, 'a stretch naming roi2 applies to roi2 and not to roi1');
-  const m0 = analyzeVariants(rs, { roiIndex: 0, startS: 600, endS: 1200 }).masked.nFrames;
-  const m1 = analyzeVariants(rs, { roiIndex: 1, startS: 600, endS: 1200 }).masked.nFrames;
-  ok(m0 === 201 && m1 === 302, `bridged frames are left out of the fit by exact frame (${m0}, ${m1})`);
-
-  await refuses(() => { const j = clone(); j.exclusions = []; return parseLabRecording(j); }, /version-1 field/, 'refuses a file carrying exclusions');
-  await refuses(() => { const j = clone(); delete j.cleaning; return parseLabRecording(j); }, /cleaning missing/, 'refuses a file with no cleaning manifest');
-  await refuses(() => { const j = clone(); j.cleaning = [entry({ start_s: 700, end_s: 720, first_frame: 7001, last_frame: 7201, rois: ['roi9'] })]; return parseLabRecording(j); }, /does not have/, 'refuses a stretch naming a ROI the file does not have');
-  await refuses(() => { const j = clone(); j.cleaning = [entry({ start_s: 700, end_s: 720, first_frame: 5001, last_frame: 5201 })]; return parseLabRecording(j); }, /not inside/, 'refuses frames that disagree with the seconds');
-  await refuses(() => { const j = clone(); j.cleaning = [{ method: 'roi-dropped', rois: ['roi1'], reason: 'x' }]; return parseLabRecording(j); }, /dropped but is in the file/, 'refuses a dropped ROI that is still in the file');
-  await refuses(() => { const j = clone(); j.cleaning = [entry({ method: 'nan-fill', start_s: 1, end_s: 2, first_frame: 11, last_frame: 21 })]; return parseLabRecording(j); }, /method/, 'refuses an unknown cleaning method');
-  await refuses(() => { const j = clone(); j.rois[1].label = 'roi1'; return parseLabRecording(j); }, /appears twice/, 'refuses duplicate ROI labels');
-
-  // The page uses the cleaned trace as given: an artifact the producer bridged never reaches F0.
   const sim = simulateRaw();
-  const dipped = Float64Array.from(sim.soma);
-  for (let i = 7000; i <= 7200; i++) dipped[i] *= 0.3; // roi1, 700-720 s
-  const cleaned = new Float32Array(sim.soma);
-  cleaned.set(producerBridge(dipped.subarray(0, sim.n), [{ first: 7000, last: 7200 }]), 0);
-  const ref = new Float32Array(sim.soma);
-  ref.set(producerBridge(Float64Array.from(sim.soma.subarray(0, sim.n)), [{ first: 7000, last: 7200 }]), 0);
-  const mk = async (arr) => {
+  const clone = () => JSON.parse(JSON.stringify(file));
+  const span = (method, o) => ({ method, reason: 'r', rule: '', called_by: 'test', rois: 'ALL', ...o });
+  // Frames are 1-based: time[i] = (i-1)*0.1 s in the simulation, so 700 s is frame 7001.
+  const at = (s) => Math.round(s * 10) + 1;
+  // A version-3 file with the given `blank` entries applied: NaN in raw_soma and raw_pen.
+  const withBlanks = async (entries, soma = sim.soma, extra = []) => {
     const j = clone();
-    const enc = await encodeArray(arr, [sim.n, 4]);
-    j.traces.raw_soma = { ...enc, order: 'column-major' };
-    j.cleaning = [entry({ start_s: 700, end_s: 720, first_frame: 7001, last_frame: 7201 })];
-    return parseLabRecording(j);
+    const s = new Float32Array(soma);
+    const p = new Float32Array(sim.pen);
+    for (const en of entries) {
+      const cols = en.rois === 'ALL' ? [0, 1, 2, 3] : en.rois.map((l) => Number(l.slice(3)) - 1);
+      for (const c of cols) for (let f = en.first_frame - 1; f <= en.last_frame - 1; f++) { s[c * sim.n + f] = NaN; p[c * sim.n + f] = NaN; }
+    }
+    j.traces.raw_soma = { ...(await encodeArray(s, [sim.n, 4])), order: 'column-major' };
+    j.traces.raw_pen = { ...(await encodeArray(p, [sim.n, 4])), order: 'column-major' };
+    j.cleaning = [...entries, ...extra];
+    return j;
   };
+  const blankA = span('blank', { start_s: 700, end_s: 720, first_frame: at(700), last_frame: at(720) });
+  const blankB = span('blank', { start_s: 900, end_s: 910, first_frame: at(900), last_frame: at(910), rois: ['roi2'] });
+  const onset = span('onset-only', { start_s: 1000, end_s: 1004, first_frame: at(1000), last_frame: at(1004) });
+  const dropped = { method: 'roi-dropped', rois: ['roi7'], reason: 'duplicate pick', rule: '', called_by: 'test', start_s: null, end_s: null, first_frame: null, last_frame: null };
+  const scopedFile = await withBlanks([blankA, blankB], sim.soma, [onset, dropped]);
+  const rs = await parseLabRecording(scopedFile);
+  ok(rs.blanked.length === 2 && rs.blanked[0].rois === null && rs.blanked[1].rois.has(1) && rs.blanked[0].firstFrame === 7000, 'cleaning: ALL is null, ["roi2"] is column 1, frames read 0-based');
+  ok(rs.onsetOnly.length === 1 && rs.dropped.length === 1 && rs.dropped[0].labels[0] === 'roi7', 'onset-only and roi-dropped entries are carried');
+  ok(producerSpans(rs, 0).length === 2 && producerSpans(rs, 1).length === 3, 'a blank naming roi2 applies to roi2 and not to roi1');
+  const a0 = analyzeVariants(rs, { roiIndex: 0, startS: 600, endS: 1200 });
+  const a1 = analyzeVariants(rs, { roiIndex: 1, startS: 600, endS: 1200 });
+  ok(a0.masked.nFrames === 201 + 41 && a1.masked.nFrames === 201 + 101 + 41, `blank and onset-only frames are left out by exact frame (${a0.masked.nFrames}, ${a1.masked.nFrames})`);
+  let inWin = 0;
+  for (const t of sim.spikes) if (t >= 600 && t <= 1200) inWin++;
+  ok(a0.spikeTimes.length === inWin, `every spike in the window is kept, masked or not (${a0.spikeTimes.length} of ${inWin})`);
+  ok(a0.variants.every((v) => [...v.samples].every((s, i) => Number.isFinite(s) === Boolean(a0.variants[0].samples[i] === a0.variants[0].samples[i]))), 'every variant is NaN on the same frames');
+
+  // Loose-patch gaps: widened by the kernel's reach on each side.
+  const gapped = clone();
+  gapped.spikes.gaps = [{ start_s: 800, end_s: 810 }];
+  const ag = analyzeVariants(await parseLabRecording(gapped), { roiIndex: 0, startS: 600, endS: 1200 });
+  ok(ag.masked.nFrames === Math.round((10 + 2 * GAP_GUARD_S) / 0.1) + 1, `a loose-patch gap is masked with ${GAP_GUARD_S} s on each side (${ag.masked.nFrames} frames)`);
+
+  const v3 = (o) => async () => parseLabRecording(await withBlanks([blankA], sim.soma, o));
+  await refuses(async () => { const j = await withBlanks([blankA]); j.exclusions = []; return parseLabRecording(j); }, /version-1 field/, 'refuses a file carrying exclusions');
+  await refuses(() => { const j = clone(); delete j.cleaning; return parseLabRecording(j); }, /cleaning missing/, 'refuses a file with no cleaning manifest');
+  await refuses(async () => { const j = await withBlanks([blankA]); j.cleaning.push(span('linear-bridge', { start_s: 1, end_s: 2, first_frame: 11, last_frame: 21 })); return parseLabRecording(j); }, /version-2 method/, 'refuses a linear-bridge entry');
+  await refuses(v3([span('onset-only', { start_s: 700, end_s: 720, first_frame: at(700), last_frame: at(720), rois: ['roi9'] })]), /does not have/, 'refuses a span naming a ROI the file does not have');
+  await refuses(v3([span('onset-only', { start_s: 700, end_s: 720, first_frame: 5001, last_frame: 5201 })]), /not inside/, 'refuses frames that disagree with the seconds');
+  await refuses(v3([{ method: 'roi-dropped', rois: ['roi1'], reason: 'x' }]), /dropped but is in the file/, 'refuses a dropped ROI that is still in the file');
+  await refuses(v3([span('nan-fill', { start_s: 1, end_s: 2, first_frame: 11, last_frame: 21 })]), /method/, 'refuses an unknown cleaning method');
+  await refuses(async () => { const j = await withBlanks([blankA]); j.cleaning = []; return parseLabRecording(j); }, /outside every blank/, 'refuses NaN that no blank accounts for');
+  await refuses(async () => { const j = await withBlanks([]); j.cleaning = [blankA]; return parseLabRecording(j); }, /inside a blank but is not NaN/, 'refuses a blank whose frames are not NaN');
+  await refuses(async () => { const j = await withBlanks([blankA]); j.rois[1].label = 'roi1'; return parseLabRecording(j); }, /appears twice/, 'refuses duplicate ROI labels');
+
+  // F0 over a gap is F0 over the producer's bridge (a8d8), whatever the gap hid.
+  const dipped = new Float32Array(sim.soma);
+  for (let i = 7000; i <= 7200; i++) dipped[i] *= 0.3; // roi1, 700-720 s
+  const bridgedRef = new Float32Array(sim.soma);
+  bridgedRef.set(producerBridge(Float64Array.from(sim.soma.subarray(0, sim.n)), [{ first: 7000, last: 7200 }]), 0);
   const o = { roiIndex: 0, startS: 600, endS: 1200 };
-  const fA = analyzeVariants(await mk(cleaned), o).variants.find((v) => v.id === 'dff').f0;
-  const fB = analyzeVariants(await mk(ref), o).variants.find((v) => v.id === 'dff').f0;
+  const fA = analyzeVariants(await parseLabRecording(await withBlanks([blankA], dipped)), o).variants.find((v) => v.id === 'dff').f0;
+  const refFile = clone();
+  refFile.traces.raw_soma = { ...(await encodeArray(bridgedRef, [sim.n, 4])), order: 'column-major' };
+  const fB = analyzeVariants(await parseLabRecording(refFile), o).variants.find((v) => v.id === 'dff').f0;
   let worst = 0;
   for (let i = 0; i < fA.length; i++) worst = Math.max(worst, Math.abs(fA[i] - fB[i]) / fB[i]);
-  ok(worst < 1e-6, `a producer-bridged artifact leaves F0 as if it had never happened (${worst.toExponential(1)})`);
+  ok(worst < 1e-6, `F0 over a blank equals F0 over the producer's bridge, whatever the blank hid (${worst.toExponential(1)})`);
+}
+
+// ---- masked recovery: an action potential in or beside a blank (Tony, 2026-12-06) ----------
+{
+  // A blank laid over a cluster of action potentials, with a large artifact underneath it.
+  // Masked recovery keeps every spike and leaves the blanked frames out; it should land close
+  // to the recovery from the same data with no blank at all, and closer than the version-2
+  // handling (spikes in the blank dropped, the blank filled with 0).
+  const sim = simulateRaw();
+  const W = { a: 0, b: 600 };
+  const s0 = [...sim.spikes].find((t) => t > 150 && t < 500);
+  const bS = Math.round((s0 - 1) * 10) / 10;
+  const bE = Math.round((s0 + 4) * 10) / 10;
+  const f1 = Math.round(bS * 10) + 1;
+  const f2 = Math.round(bE * 10) + 1;
+  const soma = new Float32Array(sim.soma);
+  const pen = new Float32Array(sim.pen);
+  for (let f = f1 - 1; f <= f2 - 1; f++) for (let c = 0; c < 4; c++) { soma[c * sim.n + f] = NaN; pen[c * sim.n + f] = NaN; }
+  const j = JSON.parse(JSON.stringify(file));
+  j.traces.raw_soma = { ...(await encodeArray(soma, [sim.n, 4])), order: 'column-major' };
+  j.traces.raw_pen = { ...(await encodeArray(pen, [sim.n, 4])), order: 'column-major' };
+  j.cleaning = [{ method: 'blank', rois: 'ALL', start_s: bS, end_s: bE, first_frame: f1, last_frame: f2, reason: 'test', rule: '', called_by: 'test' }];
+  const blankRec = await parseLabRecording(j);
+  const cleanRec = await parseLabRecording(file);
+  const opt = { roiIndex: 0, startS: W.a, endS: W.b };
+  const mA = analyzeVariants(blankRec, opt);
+  const cA = analyzeVariants(cleanRec, opt);
+  ok(mA.masked.nSpikes >= 1, `the blank covers ${mA.masked.nSpikes} action potential(s), all kept`);
+
+  const rel = (k, ref) => {
+    let e = 0, t = 0;
+    for (let i = 0; i < ref.samples.length; i++) { e += (k.samples[i] - ref.samples[i]) ** 2; t += ref.samples[i] ** 2; }
+    return Math.sqrt(e / t);
+  };
+  const vm = mA.variants.find((v) => v.id === 'dff');
+  const vc = cA.variants.find((v) => v.id === 'dff');
+
+  // The version-2 handling, rebuilt from the same view: spikes in the blank dropped, no mask.
+  const keep = [...mA.spikeTimes].filter((t) => t < bS || t > bE);
+  const grid = gridFromTimeColumn(mA.times);
+  grid.dt = blankRec.dt;
+  grid.sampleRate = 1 / blankRec.dt;
+  const old = recoverRegion({ name: 'v2', grid, spikeTimes: Float64Array.from(keep), rois: [{ samples: vm.samples }] }, { col: 0, stability: false });
+  const fvMasked = rel(vm.fv.kernel, vc.fv.kernel);
+  const fvOld = rel(old.fv.kernel, vc.fv.kernel);
+  const pmMasked = rel(vm.pm.kernel, vc.pm.kernel);
+  const pmOld = rel(old.pm.kernel, vc.pm.kernel);
+  const shMasked = rel(vm.shaped.kernel, vc.shaped.kernel);
+  ok(fvMasked < fvOld, `free-vector: masked is closer to the no-blank kernel than the v2 handling (${fvMasked.toFixed(3)} vs ${fvOld.toFixed(3)})`);
+  ok(pmMasked < pmOld, `parametric: masked is closer to the no-blank kernel than the v2 handling (${pmMasked.toFixed(3)} vs ${pmOld.toFixed(3)})`);
+  ok(shMasked < 0.1, `shaped: masked stays within 10% of the no-blank kernel (${shMasked.toFixed(3)})`);
+  ok(vm.fv.solver && vm.fv.solver.iterations >= 0, `free-vector reports its masked solve (${vm.fv.solver?.iterations} iterations, converged ${vm.fv.solver?.converged})`);
 }
 
 // ---- the review log ---------------------------------------------------------------------

@@ -16,6 +16,8 @@ import { buildVariants } from './extraction.js';
 import { roiColumn } from './recording.js';
 
 const WIN_S = 5; // kernel half-window, as region-recovery.js
+/** How far a loose-patch gap is widened on each side: the kernel's reach (±WIN_S). */
+export const GAP_GUARD_S = WIN_S;
 
 /** Frame indices [i0, i1) covering [startS, endS]. */
 export function windowIndices(time, startS, endS) {
@@ -36,42 +38,51 @@ export function analysisWindows(rec) {
 }
 
 /**
- * The stretches the PRODUCER bridged for one ROI (contract v2, `cleaning`, method
- * `linear-bridge`; `rois` null = every ROI). The traces arrive already cleaned: this page
- * never bridges or drops anything (interface2 ADR-0031; Tony, 2026-11-17). Bridged frames are
- * a straight line, not data, so they are left out of the kernel fit, by exact frame.
+ * The producer's spans for one ROI (contract v3, `cleaning`; `rois` null = every ROI), by exact
+ * frame: `blank` (the frames are NaN, a gap) and `onset-only` (the trace is untouched, but the
+ * producer does not trust onsets there). This page never bridges or drops anything (interface2
+ * ADR-0031; Tony, 2026-11-17).
  * @param {import('./recording.js').LabRecording} rec
  * @param {number} roiIndex 0-based
  */
-export function bridgedSpans(rec, roiIndex) {
-  return rec.bridged
-    .filter((e) => e.rois == null || e.rois.has(roiIndex))
-    .map((e) => ({ startS: e.startS, endS: e.endS, firstFrame: e.firstFrame, lastFrame: e.lastFrame, why: e.reason || 'bridged by the producer' }));
+export function producerSpans(rec, roiIndex) {
+  const pick = (list, kind) =>
+    list
+      .filter((e) => e.rois == null || e.rois.has(roiIndex))
+      .map((e) => ({ startS: e.startS, endS: e.endS, firstFrame: e.firstFrame, lastFrame: e.lastFrame, kind, why: e.reason || kind }));
+  return [...pick(rec.blanked ?? [], 'blank'), ...pick(rec.onsetOnly ?? [], 'onset-only')];
 }
 
 /**
- * Stretches left out of kernel recovery for one ROI: the producer's bridged stretches, and
- * the stretches the loose-patch recording was not running (`spikes.gaps`). A silence in a
- * gap is not a silence, so both the trace and the spikes are removed there.
+ * Frames left out of kernel recovery for one ROI. Spikes are never removed: masked recovery
+ * keeps every spike in the model, so a spike inside or beside a masked stretch still accounts
+ * for the calcium it leaves in the frames that count (Tony, 2026-12-06).
+ *
+ * - `blank`: no data there.
+ * - `onset-only`: left out as well; the producer does not trust what starts there.
+ * - `spikes.gaps` (the loose patch was not recording): spikes there are unknown, not absent,
+ *   so their calcium cannot be modelled. The gap is widened by the kernel's reach on both
+ *   sides (±GAP_GUARD_S), since an unknown spike in the gap reaches that far in either
+ *   direction on the ±5 s kernel.
  * @param {import('./recording.js').LabRecording} rec
  * @param {number} roiIndex 0-based
  */
 export function maskedSpans(rec, roiIndex) {
-  const out = bridgedSpans(rec, roiIndex);
+  const out = producerSpans(rec, roiIndex);
   for (const g of rec.spikes?.gaps ?? []) {
     if (Number.isFinite(g.start_s) && Number.isFinite(g.end_s)) {
-      out.push({ startS: g.start_s, endS: g.end_s, why: 'no loose-patch recording' });
+      out.push({
+        startS: g.start_s - GAP_GUARD_S,
+        endS: g.end_s + GAP_GUARD_S,
+        kind: 'spike-gap',
+        why: `no loose-patch recording ${g.start_s}-${g.end_s} s, widened by ${GAP_GUARD_S} s each side`,
+      });
     }
   }
   return out;
 }
 
-function inAny(spans, t) {
-  for (const s of spans) if (t >= s.startS && t <= s.endS) return true;
-  return false;
-}
-
-/** Is frame i (0-based, whole recording) inside a span? Bridged spans by exact frame, gaps by time. */
+/** Is frame i (0-based, whole recording) inside a span? Producer spans by exact frame, gaps by time. */
 function frameInAny(spans, i, t) {
   for (const s of spans) {
     if (s.firstFrame != null ? i >= s.firstFrame && i <= s.lastFrame : t >= s.startS && t <= s.endS) return true;
@@ -129,7 +140,7 @@ export function analyzeVariants(rec, o) {
   if (i1 - i0 < 2 * Math.round(WIN_S / rec.dt) + 2) {
     throw new Error(`window ${startS}-${endS} s holds ${i1 - i0} frames: too short for a +/-${WIN_S} s kernel`);
   }
-  // The traces arrive cleaned by the producer (contract v2); they are used as they are.
+  // The traces arrive cleaned by the producer (contract v3, blanks as NaN); used as they are.
   const soma = roiColumn(rec.traces.raw_soma, rec.nFrames, roiIndex);
   const pen = rec.traces.raw_pen ? roiColumn(rec.traces.raw_pen, rec.nFrames, roiIndex) : null;
   const fileDff = rec.traces.dff_production ? roiColumn(rec.traces.dff_production, rec.nFrames, roiIndex) : null;
@@ -145,19 +156,25 @@ export function analyzeVariants(rec, o) {
   const spans = maskedSpans(rec, roiIndex);
   const tA = times[0];
   const tB = times[times.length - 1];
+  // Every spike in the window stays, including those inside a masked stretch (masked recovery).
   const spikeTimes = [];
   for (const t of rec.spikeTimes ?? []) {
-    if (t >= tA && t <= tB && !inAny(spans, t)) spikeTimes.push(t);
+    if (t >= tA && t <= tB) spikeTimes.push(t);
   }
-  let nMasked = 0;
+  // One mask for every variant, so variants stay comparable: the spans, plus any frame where
+  // some variant is not finite (a blank always is; anything else would be a reader bug).
+  const mask = new Uint8Array(times.length).fill(1);
+  for (let i = 0; i < times.length; i++) {
+    if (spans.length && frameInAny(spans, i0 + i, times[i])) mask[i] = 0;
+    else for (const v of variants) if (!Number.isFinite(v.samples[i])) { mask[i] = 0; break; }
+  }
   const maskIdx = [];
-  if (spans.length) {
-    for (let i = 0; i < times.length; i++) {
-      if (frameInAny(spans, i0 + i, times[i])) {
-        maskIdx.push(i);
-        nMasked++;
-      }
-    }
+  for (let i = 0; i < mask.length; i++) if (!mask[i]) maskIdx.push(i);
+  const nMasked = maskIdx.length;
+  let nSpikesInMasked = 0;
+  for (const t of spikeTimes) {
+    const k = Math.min(times.length - 1, Math.max(0, Math.round((t - tA) / rec.dt)));
+    if (!mask[k]) nSpikesInMasked++;
   }
 
   const n = grid.n;
@@ -196,11 +213,11 @@ export function analyzeVariants(rec, o) {
   const results = variants.map((v, col) => {
     if (!view.analyzable) return { ...v, analyzable: false, reason: view.reason };
     o.onProgress?.(col, variants.length);
-    const r = recoverRegion(view, { col, lambda, win: WIN_S, stability: false });
+    const r = recoverRegion(view, { col, lambda, win: WIN_S, stability: false, mask: nMasked ? mask : null });
     const tracePad = new Float64Array(N);
     const s = view.rois[col].samples;
     for (let k = 0; k < n; k++) tracePad[k] = Number.isFinite(s[k]) ? s[k] : 0;
-    const shaped = recoverKernelShaped(tracePad, sdPad, { windowSamples: ws, dt: rec.dt, fitLength: n });
+    const shaped = recoverKernelShaped(tracePad, sdPad, { windowSamples: ws, dt: rec.dt, fitLength: n, mask: nMasked ? mask : null });
     const shDiag = kernelDiagnostics(shaped);
     return {
       ...v,
@@ -237,7 +254,7 @@ export function analyzeVariants(rec, o) {
     times,
     spikeTimes: view.spikeTimes,
     spikeCounts: sd.samples,
-    masked: { spans, nFrames: nMasked },
+    masked: { spans, nFrames: nMasked, nSpikes: nSpikesInMasked },
     variants: results,
   };
 }

@@ -8,7 +8,7 @@
 // Works in the browser and in Node (both have atob/btoa and crypto.subtle).
 
 export const LAB_FORMAT = 'colonel-lab-recording';
-export const LAB_VERSION = 2;
+export const LAB_VERSION = 3;
 
 const DTYPES = {
   float32: { bytes: 4, make: (buf) => new Float32Array(buf) },
@@ -92,9 +92,13 @@ export async function encodeArray(typed, shape) {
  * @property {(Float64Array|null)} spikeTimes seconds on the imaging clock; null = no spike file
  * @property {object} spikes the file's `spikes` object without the array (provenance)
  * @property {{name:string, startS:number, endS:number}[]} regions
- * @property {{startS:number, endS:number, firstFrame:number, lastFrame:number, reason:string, rois:(Set<number>|null), rule:string, calledBy:string}[]} bridged
- *   the producer's `linear-bridge` cleaning entries: frames that are not data. `firstFrame` and
- *   `lastFrame` are 0-based and inclusive; `rois` null = every ROI, else 0-based column indices
+ * @property {{startS:number, endS:number, firstFrame:number, lastFrame:number, reason:string, rois:(Set<number>|null), rule:string, calledBy:string}[]} blanked
+ *   the producer's `blank` cleaning entries: frames that are not data, NaN in every trace for the
+ *   ROIs named. `firstFrame` and `lastFrame` are 0-based and inclusive; `rois` null = every ROI,
+ *   else 0-based column indices
+ * @property {{startS:number, endS:number, firstFrame:number, lastFrame:number, reason:string, rois:(Set<number>|null), rule:string, calledBy:string}[]} onsetOnly
+ *   the producer's `onset-only` entries, same shape: the trace is untouched there, but the
+ *   producer's detection ignores event onsets inside
  * @property {{labels:string[], reason:string, rule:string, calledBy:string}[]} dropped the producer's `roi-dropped` entries
  * @property {object} production the producer's stated F0 and penumbra parameters
  * @property {(object|null)} truth simulation only: the planted kernel
@@ -204,13 +208,15 @@ export async function parseLabRecording(input) {
       throw new Error(`regions '${regions[i - 1].name}' and '${regions[i].name}' overlap`);
     }
   }
-  // Version 2: the producer has cleaned the traces, and `cleaning` is its manifest. The reader
-  // never cleans. It reads the `linear-bridge` entries only to know which frames are not data.
+  // Version 3: the producer has cleaned the traces, and `cleaning` is its manifest. The reader
+  // never cleans. A `blank` is a gap (NaN in every trace for the ROIs named); an `onset-only`
+  // span leaves the trace alone. Both are read only to know where the data are not to be used.
   if (j.exclusions !== undefined) {
-    throw new Error('exclusions is a version-1 field: a version-2 file is cleaned by its producer and lists what it did in `cleaning`');
+    throw new Error('exclusions is a version-1 field: the producer cleans its own file and lists what it did in `cleaning`');
   }
-  if (!Array.isArray(j.cleaning)) throw new Error('cleaning missing: a version-2 file lists what its producer cleaned, [] when nothing');
-  const bridged = [];
+  if (!Array.isArray(j.cleaning)) throw new Error('cleaning missing: the file lists what its producer cleaned, [] when nothing');
+  const blanked = [];
+  const onsetOnly = [];
   const dropped = [];
   j.cleaning.forEach((c, i) => {
     const where = `cleaning[${i}]`;
@@ -221,6 +227,8 @@ export async function parseLabRecording(input) {
       for (const l of list) if (labelIndex.has(l)) throw new Error(`${where}: '${l}' is listed as dropped but is in the file`);
       dropped.push({ labels: list, ...meta });
     } else if (c.method === 'linear-bridge') {
+      throw new Error(`${where}: linear-bridge is a version-2 method; version 3 ships a blanked window as a gap (method 'blank')`);
+    } else if (c.method === 'blank' || c.method === 'onset-only') {
       if (!(Number.isFinite(c.start_s) && Number.isFinite(c.end_s) && c.end_s >= c.start_s)) {
         throw new Error(`${where}: start_s and end_s must be finite, end not before start`);
       }
@@ -242,11 +250,38 @@ export async function parseLabRecording(input) {
           rs.add(labelIndex.get(l));
         }
       }
-      bridged.push({ startS: c.start_s, endS: c.end_s, firstFrame: f0 - 1, lastFrame: f1 - 1, rois: rs, ...meta });
+      (c.method === 'blank' ? blanked : onsetOnly).push({ startS: c.start_s, endS: c.end_s, firstFrame: f0 - 1, lastFrame: f1 - 1, rois: rs, ...meta });
     } else {
-      throw new Error(`${where}: method '${c.method}' is not linear-bridge or roi-dropped`);
+      throw new Error(`${where}: method '${c.method}' is not blank, onset-only or roi-dropped`);
     }
   });
+
+  // NaN marks a blank and nothing else: every blanked frame is NaN in every trace for the ROIs
+  // its entry names, and every other value is finite. Checked on every ROI of every trace.
+  for (const [name, m] of Object.entries(traces)) {
+    for (let k = 0; k < nRoi; k++) {
+      const want = new Uint8Array(nFrames);
+      for (const b of blanked) {
+        if (b.rois && !b.rois.has(k)) continue;
+        for (let f = b.firstFrame; f <= b.lastFrame; f++) want[f] = 1;
+      }
+      const off = k * nFrames;
+      for (let f = 0; f < nFrames; f++) {
+        const v = m[off + f];
+        if (want[f] && !Number.isNaN(v)) {
+          throw new Error(`traces.${name}: ${rois[k].label} frame ${f + 1} is inside a blank but is not NaN`);
+        }
+        if (!want[f] && !Number.isFinite(v)) {
+          throw new Error(`traces.${name}: ${rois[k].label} frame ${f + 1} is ${v} outside every blank`);
+        }
+      }
+    }
+  }
+  if (!traces.dff_production && !j.truth) throw new Error('traces.dff_production missing: version 3 requires the producer\'s dF/F0');
+  if (!j.production || typeof j.production !== 'object') throw new Error('production missing: version 3 requires the producer\'s F0 settings');
+  if (!j.provenance || typeof j.provenance.export_run !== 'string' || !j.provenance.export_run) {
+    throw new Error('provenance.export_run missing: version 3 names the producer\'s run');
+  }
 
   let truth = null;
   if (j.truth?.kernel) {
@@ -269,7 +304,8 @@ export async function parseLabRecording(input) {
     spikeTimes,
     spikes,
     regions,
-    bridged,
+    blanked,
+    onsetOnly,
     dropped,
     production: j.production ?? {},
     truth,

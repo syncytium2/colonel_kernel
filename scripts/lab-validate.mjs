@@ -41,40 +41,21 @@ for (const f of files) {
     }
     console.log(`     regions: ${r.regions.map((g) => `${g.name} ${g.startS}-${g.endS}`).join('; ') || 'none'}`);
 
-    // The producer's cleaning manifest (contract v2). Printed in full: a person confirms it.
+    // The producer's cleaning manifest (contract v3). Printed in full: a person confirms it. The
+    // reader has already checked that NaN sits on exactly the blank frames and nowhere else.
     const roiNames = (s) => (s ? [...s].map((i) => r.rois[i].label).join(',') : 'ALL');
-    console.log(`     cleaning: ${r.bridged.length} bridged stretch(es), ${r.dropped.length} roi-dropped entr(ies)`);
-    for (const b of r.bridged) {
-      console.log(`       bridged ${b.startS}-${b.endS} s, frames ${b.firstFrame + 1}-${b.lastFrame + 1}, ROIs ${roiNames(b.rois)}: ${b.reason}${b.rule ? ` [${b.rule}]` : ''}${b.calledBy ? ` (${b.calledBy})` : ''}`);
-    }
-    for (const d of r.dropped) console.log(`       dropped ${d.labels.join(', ')}: ${d.reason}${d.calledBy ? ` (${d.calledBy})` : ''}`);
-
-    // Check, do not repair: every bridged frame of every trace it applies to should lie on the
-    // straight line between its neighbours. Reported per stretch; nothing is changed.
-    const offLine = [];
-    for (const b of r.bridged) {
-      const cols = b.rois ? [...b.rois] : r.rois.map((_, i) => i);
-      for (const name of ['raw_soma', 'raw_pen']) {
-        if (!r.traces[name]) continue;
-        let worst = 0;
-        for (const k of cols) {
-          const x = roiColumn(r.traces[name], r.nFrames, k);
-          const a = b.firstFrame - 1;
-          const c = b.lastFrame + 1;
-          for (let i = b.firstFrame; i <= b.lastFrame; i++) {
-            const want = a < 0 ? x[c] : c >= r.nFrames ? x[a] : x[a] + ((x[c] - x[a]) * (i - a)) / (c - a);
-            worst = Math.max(worst, Math.abs(x[i] - want) / Math.max(1, Math.abs(want)));
-          }
-        }
-        if (worst > 1e-5) offLine.push(`${name} ${b.startS}-${b.endS} s: largest relative departure ${worst.toExponential(2)}`);
+    console.log(`     cleaning: ${r.blanked.length} blank(s), ${r.onsetOnly.length} onset-only span(s), ${r.dropped.length} roi-dropped entr(ies)`);
+    for (const [kind, list] of [['blank', r.blanked], ['onset-only', r.onsetOnly]]) {
+      for (const b of list) {
+        console.log(`       ${kind} ${b.startS}-${b.endS} s, frames ${b.firstFrame + 1}-${b.lastFrame + 1}, ROIs ${roiNames(b.rois)}: ${b.reason}${b.rule ? ` [${b.rule}]` : ''}${b.calledBy ? ` (${b.calledBy})` : ''}`);
       }
     }
-    console.log(`     bridged frames on a straight line: ${offLine.length ? `NO, ${offLine.length} case(s)` : 'yes, every stretch'}`);
-    for (const m of offLine) console.log(`       ${m}`);
+    for (const d of r.dropped) console.log(`       dropped ${d.labels.join(', ')}: ${d.reason}${d.calledBy ? ` (${d.calledBy})` : ''}`);
+    console.log(`     export run: ${r.provenance.export_run}`);
 
-    // Where the producer shipped its dF/F0 (v2: recomputed from the cleaned raw), say how far
-    // this reader's recomputation is from it, on EVERY ROI (Tony, 2026-11-16: "all rois should
-    // be tested"). No bridging on this side. Reported, not judged: a difference is information.
+    // Say how far this reader's dF/F0 is from the producer's, on EVERY ROI (Tony, 2026-11-16:
+    // "all rois should be tested"), over the frames that are data. Both bridge the blanks for F0
+    // only (a8d8). Reported, not judged: a difference is information.
     if (r.traces.dff_production) {
       const rows = [];
       for (let k = 0; k < r.nRoi; k++) {

@@ -124,10 +124,47 @@ export function minBarF(b, n4) {
   return m;
 }
 
-/** Production F0 of one raw trace: minBarF(barF(x)). */
+/**
+ * A copy of x with every run of NaN replaced by a straight line between its finite
+ * neighbors, held flat at the one neighbor at either end of the trace: the archive's
+ * `blankfix` rule, which interface2 applies before F0 (ADR 2026-12-02-a8d8). Used here for F0
+ * ONLY: the blanked frames stay NaN in every trace this page shows or recovers from.
+ * @param {ArrayLike<number>} x
+ * @returns {Float64Array}
+ */
+export function bridgeGapsForF0(x) {
+  const n = x.length;
+  const out = Float64Array.from(x);
+  let i = 0;
+  while (i < n) {
+    if (Number.isFinite(x[i])) {
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j < n && !Number.isFinite(x[j])) j++;
+    const a = i - 1;
+    const b = j;
+    if (a < 0 && b >= n) throw new Error('bridgeGapsForF0: no finite value in the trace');
+    for (let k = i; k < j; k++) {
+      if (a < 0) out[k] = x[b];
+      else if (b >= n) out[k] = x[a];
+      else out[k] = x[a] + ((x[b] - x[a]) * (k - a)) / (b - a);
+    }
+    i = j;
+  }
+  return out;
+}
+
+/**
+ * Production F0 of one raw trace: minBarF(barF(x)). Gaps (NaN, contract v3 blanks) are bridged
+ * for this computation only (a8d8); without gaps the result is exactly as before.
+ */
 export function f0RunningMin(x, dt, { t1S = F0_T1_S, t4S = F0_T4_S } = {}) {
   const { half, n4 } = f0Samples(dt, t1S, t4S);
-  return minBarF(barF(x, half), n4);
+  let hasGap = false;
+  for (let i = 0; i < x.length; i++) if (!Number.isFinite(x[i])) { hasGap = true; break; }
+  return minBarF(barF(hasGap ? bridgeGapsForF0(x) : x, half), n4);
 }
 
 /** (F - F0) / F0, in single precision as production stores it. */
@@ -283,7 +320,11 @@ export function buildVariants(a) {
 
   const win = Math.max(1, Math.round(prctWindowS / dt));
   const step = Math.max(1, Math.round(prctStepS / dt));
-  const base = prctFilt(dffSoma, prctP, win, step);
+  // The percentile baseline needs finite input: taken over the bridged dF/F0, like F0 (a8d8);
+  // the gaps stay NaN in the result.
+  let dffHasGap = false;
+  for (let i = 0; i < dffSoma.length; i++) if (!Number.isFinite(dffSoma[i])) { dffHasGap = true; break; }
+  const base = prctFilt(dffHasGap ? bridgeGapsForF0(dffSoma) : dffSoma, prctP, win, step);
   const flat = new Float64Array(i1 - i0);
   for (let i = i0; i < i1; i++) flat[i - i0] = dffSoma[i] - base[i];
   out.push({

@@ -31,7 +31,15 @@
 // anyway; we never silently refuse.
 
 import { rasterize } from './rasterize.js';
-import { nextPow2, recoverKernel, deconvolveCircular, circularConvolve } from './deconvolve.js';
+import {
+  nextPow2,
+  recoverKernel,
+  deconvolveCircular,
+  deconvolveMasked,
+  extractSymmetric,
+  maskLeavesOut,
+  circularConvolve,
+} from './deconvolve.js';
 import { recoverKernelParametric, reconstructParametric } from './deconvolve-parametric.js';
 import { kernelDiagnostics, preZeroBaselineMean } from './kernel-diagnostics.js';
 import { spikeTriggeredAverage } from './sta.js';
@@ -108,6 +116,9 @@ export function spikeSufficiency(count, rateHz, minSpikes = SUFFICIENCY_MIN_SPIK
  * @param {number} [opts.staWin]   STA half-window (s); default 2
  * @param {number} [opts.staBase]  STA per-event baseline window (s); default 0.5
  * @param {number} [opts.minSpikes] sufficiency advisory floor (default 20)
+ * @param {ArrayLike<number>} [opts.mask] length n (the window's frames): 1 = data, 0 = leave
+ *   the frame out of every method's comparison with the trace and of every R². Every spike
+ *   stays in the model. Without it, or when it leaves nothing out, recovery is unchanged.
  * @returns {RegionRecovery}
  */
 export function recoverRegion(view, opts = {}) {
@@ -119,6 +130,7 @@ export function recoverRegion(view, opts = {}) {
     staBase = STA_BASE_S,
     minSpikes = SUFFICIENCY_MIN_SPIKES,
     stability = true, // §3 check 3 λ-sweep (the most expensive leg; skippable per call)
+    mask = null,
   } = opts;
 
   const name = view.name ?? (view.meta && view.meta.source) ?? '(region)';
@@ -154,9 +166,30 @@ export function recoverRegion(view, opts = {}) {
   const tracePad = new Float64Array(N);
   for (let k = 0; k < n; k++) tracePad[k] = Number.isFinite(traceRaw[k]) ? traceRaw[k] : 0;
 
+  // Masked recovery (contract v3): frames the mask leaves out drop out of the comparison; the
+  // zero-padding beyond n keeps its old role (weight 1), so an all-ones mask changes nothing.
+  const masked = maskLeavesOut(mask);
+  let maskPad = null;
+  if (masked) {
+    if (mask.length !== n) throw new Error(`recoverRegion: mask has ${mask.length} frames, the window ${n}`);
+    maskPad = new Float64Array(N).fill(1);
+    for (let k = 0; k < n; k++) maskPad[k] = mask[k] ? 1 : 0;
+  }
+  const obs = (k) => !masked || maskPad[k] === 1;
+
   // METHOD 1 — free-vector (ADR-0004) and METHOD 2 — parametric (ADR-0021), both region-local.
-  const fvKernel = recoverKernel(tracePad, sdPad, { windowSamples: ws, dt, lambda });
-  const pm = recoverKernelParametric(tracePad, sdPad, { windowSamples: ws, dt, fitLength: n });
+  // Masked, the free-vector latent is solved once and reused for the full-latent R² below.
+  let latent;
+  let fvSolver = null;
+  if (masked) {
+    const m = deconvolveMasked(tracePad, sdPad, lambda, maskPad);
+    latent = m.latent;
+    fvSolver = { iterations: m.iterations, converged: m.converged, relResidual: m.relResidual };
+  } else {
+    latent = deconvolveCircular(tracePad, sdPad, lambda);
+  }
+  const fvKernel = extractSymmetric(latent, ws, dt);
+  const pm = recoverKernelParametric(tracePad, sdPad, { windowSamples: ws, dt, fitLength: n, mask: maskPad });
 
   // STA (ADR-0005) — method-independent cross-check, over the windowed trace + spikes.
   const sta = spikeTriggeredAverage(view.spikeTimes, traceRaw, grid.times, {
@@ -179,26 +212,26 @@ export function recoverRegion(view, opts = {}) {
   // already computed in the fit (reconstructParametric tail-extended).
   const fvKPad = embedKernel(fvKernel, N, ws);
   const fvReconArr = circularConvolve(sdPad, fvKPad);
-  let ssRes = 0, ssTot = 0, mean = 0;
-  for (let k = 0; k < n; k++) mean += tracePad[k];
-  mean /= n;
+  let ssRes = 0, ssTot = 0, mean = 0, nObs = 0;
+  for (let k = 0; k < n; k++) if (obs(k)) { mean += tracePad[k]; nObs++; }
+  mean /= Math.max(1, nObs);
   for (let k = 0; k < n; k++) {
+    if (!obs(k)) continue;
     const r = tracePad[k] - fvReconArr[k];
     ssRes += r * r;
     const d = tracePad[k] - mean;
     ssTot += d * d;
   }
   const fvR2 = ssTot > 0 ? 1 - ssRes / ssTot : NaN;
-  const fvRmse = Math.sqrt(ssRes / n);
-  const latent = deconvolveCircular(tracePad, sdPad, lambda);
+  const fvRmse = Math.sqrt(ssRes / Math.max(1, nObs));
   const reconFull = circularConvolve(sdPad, latent);
   let ssResFull = 0;
-  for (let k = 0; k < n; k++) { const r = tracePad[k] - reconFull[k]; ssResFull += r * r; }
+  for (let k = 0; k < n; k++) { if (!obs(k)) continue; const r = tracePad[k] - reconFull[k]; ssResFull += r * r; }
   const fvR2Full = ssTot > 0 ? 1 - ssResFull / ssTot : NaN;
   const pmReconArr = reconstructParametric(sdPad, pm.fit.theta, dt, n, ws);
 
   // CHECK 3 — free-vector λ-stability (a property of the FV recovery; parametric has no λ).
-  const stabilityResult = stability ? sweepStability(tracePad, sdPad, ws, dt) : null;
+  const stabilityResult = stability ? sweepStability(tracePad, sdPad, ws, dt, maskPad) : null;
 
   // CHECK 4 — STA cross-method agreement: peak lags, Δ, accepted-event ratio, spike rate.
   let staPeakLagS = NaN, staPeakAmp = NaN;
@@ -222,6 +255,8 @@ export function recoverRegion(view, opts = {}) {
     lambda,
     fv: {
       kernel: fvKernel,
+      // masked solve only: CG iterations, whether it reached tolerance (null when unmasked)
+      solver: fvSolver,
       reconTrace: Array.from(fvReconArr.subarray(0, n)),
       // check 1 — plausibility
       peakLagS: fvDiag.peakLagS,
@@ -276,11 +311,11 @@ function embedKernel(kernel, N, ws) {
 }
 
 /** §3 check 3 — free-vector peak lag / amp across the geometric λ sweep (0.002→3). */
-function sweepStability(tracePad, sdPad, ws, dt) {
+function sweepStability(tracePad, sdPad, ws, dt, mask = null) {
   const sweep = [];
   for (let s = 0; s < NSWEEP; s++) {
     const lam = LAM_LO * Math.pow(LAM_HI / LAM_LO, s / (NSWEEP - 1));
-    const k = recoverKernel(tracePad, sdPad, { windowSamples: ws, dt, lambda: lam });
+    const k = recoverKernel(tracePad, sdPad, { windowSamples: ws, dt, lambda: lam, mask });
     const d = kernelDiagnostics(k);
     sweep.push({ lambda: lam, peakLagS: d.peakLagS, peakAmp: d.peakAmp });
   }
