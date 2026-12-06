@@ -53,11 +53,18 @@ Tony and the producer (see "Open points").
    method `blank` is NaN, in every trace, for the ROIs the entry names. Nothing is bridged in
    the file. NaN appears nowhere else.
 4. **dF/F0 is the producer's.** `dff_production` is computed the way the producer's own
-   pipeline does it: F0 over a copy with every reviewed window bridged (a8d8), then dF/F0 with
-   the blanked frames set to NaN, exactly where `raw_soma` has NaN.
+   pipeline does it: F0 over a copy with every blanked window bridged, plus the rows of
+   interface2's `docs/f0_bridge_windows.tsv` (a8d8), then dF/F0 with the blanked frames set to
+   NaN, exactly where `raw_soma` has NaN. Onset-only windows reach F0 only through that tsv
+   (in export-r4: all of 423's and 452's, and only 902.51–903.41 s of 431's). The tsv is not
+   in the file, so a reader cannot yet reproduce `dff_production` on those slices; asked of
+   interface2 on 2026-12-06.
 5. **Spike `t = 0` is imaging `t = 0`.** Spike times are in seconds on the same clock as
    `time`. The producer has already applied the offset between the loose-patch series and the
-   imaging start; `spikes.source.offset_s` records what was applied.
+   imaging start; `spikes.source.offset_s` records what was applied. It is the start of the
+   triggered series on the spike file's own time axis: spike-file time − `offset_s` = seconds
+   from the imaging start, the clock of `time` (interface2, `if2_spikes.m`; the same sign
+   cerebro uses).
 6. **No spike file is not the same as no spikes.** `"spikes": null` means no spike file was
    paired. A paired cell with no events has `spikes` present with `n` 0.
 7. **Nothing is trimmed.** Traces cover the whole recording. Regions are markers, not cuts.
@@ -77,7 +84,7 @@ Tony and the producer (see "Open points").
 | `cohort` | no | Free text, shown to the reader. |
 | `dt_nominal_s` | yes | The declared frame interval in seconds (`0.1` for the 10 Hz corpus). Parameters given in seconds are converted to samples with this number, never with `mean(diff(time))`. |
 | `n_frames`, `n_roi` | yes | Whole numbers. |
-| `time` | yes | Array object, `float64`, shape `[n_frames]`: frame times in seconds, strictly increasing, all finite. `time[0]` need not be 0. Its mean interval must be within 1% of `dt_nominal_s`. |
+| `time` | yes | Array object, `float64`, shape `[n_frames]`: frame times in seconds, strictly increasing, all finite. `time[0]` need not be 0. Copied unchanged from the archive's per-frame timing vector; whether a stamp marks the start, middle or end of the exposure is **unconfirmed**, so a viewer draws frame i as a step from `time[i]` to `time[i+1]`. Its mean interval must be within 1% of `dt_nominal_s`. |
 | `rois` | yes | List of `n_roi` objects in column order, each with `label` (e.g. `"roi1"`). Labels are unique and keep the archive's ROI numbers: a ROI the producer dropped (duplicate, dead) is absent, and the ROIs after it keep their labels (`roi27` stays `roi27`). Review verdicts are keyed on the label. |
 | `target_roi` | yes | 1-based COLUMN position in `rois` of the loose-patch cell, or `null` when not known. Stated, never implied by position. If the producer would drop the target ROI, it refuses to write the file. |
 | `traces.raw_soma` | yes | Array object, shape `[n_frames, n_roi]`, `order: "column-major"`. NaN on `blank` frames only. |
@@ -136,9 +143,8 @@ It uses the same reader as the page, prints the shape, the target ROI, the spike
 many spikes fall outside the imaging time span, the regions and every warning, and exits 1 if
 any file is refused. A simulated file to compare against: `npm run lab-fixture`.
 
-**Until the version 3 reader lands, `lab-validate` refuses version 3 files.** A producer can
-still check its own output against this document; the reader change follows on branch
-`lab-contract-v3`.
+`lab-validate` reads version 3 on branch `lab-contract-v3` (not yet on `main`, where it
+still refuses version 3).
 
 ## What has been checked
 
@@ -147,7 +153,10 @@ still check its own output against this document; the reader change follows on b
   traces, spikes on another clock, a wrong spike count, an out-of-range target, overlapping
   regions and a contradicted `dt_nominal_s` are each refused.
 - **Version 2 on real files:** the eight files in `rawF_kernel_test/` were read with 0 refused.
-- **Not checked:** anything in version 3. No version 3 file exists yet.
+- **Version 3 on real files (2026-12-06):** the 14 files of `export-r4_20261206` were read
+  with 0 refused, including the check that NaN sits exactly on blanked frames. dF/F0
+  recomputed from `raw_soma` differs from `dff_production` on 423 and 452, explained by the
+  F0 bridge windows above.
 
 ## Open points
 
