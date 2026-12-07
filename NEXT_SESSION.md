@@ -24,6 +24,9 @@ first (canonical), then this.
   The jsMLspike review page's lab-page changes from its fork point were superseded and dropped.
   Lab tabs: 9 `#lab` Kernel extraction, 10 `#lab-review` Kernel review, 11 `#review` jsMLspike review.
   Tests: core 265, lab 103, review 84; build clean; lab-check clean.
+  Then merged `lab-review-overlay` (2026-12-07): Kernel review's window choice "regions 1–3
+  superimposed" (baseline, treatment 1, treatment 2 per row, one extraction), and a blocking
+  busy overlay (`BusyOverlay.svelte`) over every slow step on that page and in clean + fit.
 - **The lab recording contract is version 3** ([docs/lab-recording-contract.md](docs/lab-recording-contract.md)):
   blanked windows arrive as NaN, and kernel recovery leaves them out of the fit (masked recovery).
   The free-vector under a mask has three modes (`finite` default, `hide`, `fft-flagged`), and
