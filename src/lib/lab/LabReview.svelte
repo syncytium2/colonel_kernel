@@ -561,11 +561,17 @@
      The verdict is the third slot on every row, so verdicts line up down the page. */
   .rowhead { grid-column: 1 / -1; display: grid; grid-template-columns: 115px 165px 150px 150px 110px 150px 170px 1fr; align-items: baseline; column-gap: 12px; margin-top: 10px; padding-top: 6px; border-top: 2px solid var(--border); font-size: 13px; }
   .rowhead > .err, .rowhead > .busy { grid-column: 3 / -1; }
+  /* No slot may run into the next (Tony, 2026-12-07: "lots of collisions even at full screen"):
+     each clips with an ellipsis, and the full text is in its tooltip. */
+  .rowhead > span:not(.extra) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Superimposed regions carry three names and three counts per slot: wider slots. */
+  .rowhead:has(.rname) { grid-template-columns: 115px 165px 150px 245px 165px 210px 170px 1fr; }
   .rowhead .extra { display: flex; flex-wrap: wrap; gap: 4px 12px; }
   .rowhead select { font: inherit; color: var(--text-h); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
   /* Verdicts should pop (Tony, 2026-11-20): red and bold. */
   .verdict { color: #c8102e; font-weight: 700; font-size: 14px; }
-  .rname { color: var(--c); font-weight: 600; }
+  .rname { color: var(--c); font-weight: 600; margin: 0 4px; }
+  .rname:first-child { margin-left: 0; }
   @media (prefers-color-scheme: dark) { .verdict { color: #ff6b6b; } }
   /* Each plot's numbers sit beside it, not under it (Tony, 2026-11-20): stacked, the tables
      made every row about twice the plot's height. Below 1300 px two columns of plot + table
