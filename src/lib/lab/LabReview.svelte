@@ -19,6 +19,7 @@
   import { parseVerdicts, currentVerdict, verdictKey, isStale } from './verdicts.js';
   import { riseCrossingLag, indexAtLag } from './timing.js';
   import KernelFit from './KernelFit.svelte';
+  import BusyOverlay from './BusyOverlay.svelte';
 
   const scheme = typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   let dark = $state(!!scheme?.matches);
@@ -98,6 +99,7 @@
   // changing does not recompute the other rows.
   const cache = new Map();
   let computing = $state('');
+  let progress = $state(null); // { done, total } of the step under way, for the busy overlay
 
   let verdictRows = $state.raw([]);
   async function loadVerdicts() {
@@ -121,7 +123,8 @@
     }
     for (let k = 0; k < rows.length; k++) {
       const name = rows[k].name;
-      loading = `reading ${name} (${k + 1} of ${rows.length})`;
+      loading = `reading ${rows[k].sliceId}`;
+      progress = { done: k, total: rows.length };
       try {
         const r = await fetch('/__lab/raw-file?name=' + encodeURIComponent(name));
         if (!r.ok) throw new Error(await r.text());
@@ -133,6 +136,7 @@
       }
     }
     loading = '';
+    progress = null;
   }
   loadVerdicts();
   loadAll();
@@ -162,10 +166,12 @@
     let k = 0;
     const keyOf = (name, roiIndex) => JSON.stringify([name, roiIndex, wn, args.lambda, args.pensubK, args.fvMode]);
     let id;
+    let raf;
     const next = () => {
       if (cancelled) return;
       if (k >= wanted.length) {
         computing = '';
+        progress = null;
         return;
       }
       const { name, roiIndex } = wanted[k++];
@@ -177,7 +183,14 @@
         return;
       }
       const rec = recs.get(name);
-      computing = `computing ${rec.sliceId} (${k} of ${wanted.length})`;
+      computing = `computing ${rec.sliceId}${wn === OVERLAY ? ', three regions' : ''}`;
+      progress = { done: k - 1, total: wanted.length };
+      // Let the busy overlay paint BEFORE the main thread freezes in recovery: requestAnimationFrame
+      // runs just before the next paint, and a timeout set there runs after it.
+      raf = requestAnimationFrame(() => (id = setTimeout(() => step(name, roiIndex, rec, key), 0)));
+    };
+    const step = (name, roiIndex, rec, key) => {
+      if (cancelled) return;
       try {
         if (wn === OVERLAY) {
           // Each region recovered on its own. `result`/`window` stay the first region that
@@ -200,12 +213,13 @@
       }
       cache.set(key, out[name]);
       results = { ...out };
-      id = setTimeout(next, 0);
+      next();
     };
     id = setTimeout(next, 20);
     return () => {
       cancelled = true;
       clearTimeout(id);
+      cancelAnimationFrame(raf);
     };
   });
 
@@ -355,7 +369,7 @@
   <header class="bar">
     <div class="titlerow">
       <h2>Kernel review</h2>
-      {#if loading || computing}<span class="busy">{loading || computing}…</span>{/if}
+      {#if loading || computing}<span class="busy">{loading || computing}…</span><BusyOverlay text={loading || computing} done={progress?.done} total={progress?.total} />{/if}
       {#if focusRow}
         <span class="focusnote">focused on {rows.find((r) => r.name === focusRow)?.sliceId}</span>
         <button class="fold" onclick={() => (focusRow = '')}>show all recordings</button>

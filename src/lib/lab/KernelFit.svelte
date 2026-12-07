@@ -6,6 +6,7 @@
   // Every extraction can be shown and fitted; each row of the table is what is on the plot.
   // The parameters sit under the equation, in the order the equation uses them.
   import Plot from '../Plot.svelte';
+  import BusyOverlay from './BusyOverlay.svelte';
   import { kernelFor, METHODS } from './colors.js';
   import { kernelLags, anchorOffset, fitKernel, responseFractionAt } from './kernelfit.js';
 
@@ -40,15 +41,20 @@
   $effect(() => {
     if (!center || centeredVariants || centerError) return;
     centerBusy = true;
-    const id = setTimeout(() => {
+    // After the busy overlay has painted (requestAnimationFrame, then a timeout), not before.
+    let id;
+    const raf = requestAnimationFrame(() => (id = setTimeout(() => {
       try {
         centeredVariants = recoverCentered();
       } catch (e) {
         centerError = String(e?.message ?? e);
       }
       centerBusy = false;
-    }, 20);
-    return () => clearTimeout(id);
+    }, 0)));
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(id);
+    };
   });
   const activeVariants = $derived(center && centeredVariants ? centeredVariants : variants);
   const isCentered = $derived(center && !!centeredVariants);
@@ -164,7 +170,7 @@
 
     <div class="controls">
       <label title="Subtracts one constant from the trace before recovery. No frame, AP or lag moves."><input type="checkbox" bind:checked={center} /> center trace (y-axis only)</label>
-      {#if centerBusy}<p class="status">recovering the centered kernels…</p>{/if}
+      {#if centerBusy}<p class="status">recovering the centered kernels…</p><BusyOverlay text={`recovering the centered kernels, ${sliceId}`} />{/if}
       {#if centerError}<p class="warn">{centerError}</p>{/if}
       <label>offset b
         <select bind:value={mode}>
