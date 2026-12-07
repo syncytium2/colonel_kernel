@@ -28,10 +28,10 @@ Open, each waiting on Tony unless noted:
   This is known and explained.
 - 411 ROI 31 (flagged by interface2).
 - Where the frame stamp sits in the 20 ms exposure: **not blocking**, a fixed offset to
-  apply later (Tony, 2026-12-07). Two to-dos, both in the private handoff
-  `<Dropbox>/darkroom/colonel_kernel/frame_timing_20261207/HANDOFF_frame_timing_20261207.md`:
-  the draft email to Evident support (not sent), and a ~45 s lamp-timing run at the study's
-  settings (planned, not run), with the analysis scripts beside it.
+  apply later (Tony, 2026-12-07). interface2 owns the analysis now. The handoff, with the
+  unsent Evident email draft, a planned ~45 s lamp-timing run and the scripts, is in
+  interface2 (private): branch `handoff-frame-timing-20261207`,
+  `docs/handoffs/frame_timing_2026-12-07.md`.
 - Baseline-only kernels: 6 of 14 slices have fewer than 20 baseline spikes (411, 418, 434,
   465, 468, 475).
 - Finite support piles up at the +5 s edge on heavy firers (452 baseline reports its peak
