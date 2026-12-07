@@ -77,7 +77,7 @@ panel <- function(ws, xf, yf, yl, last) {
 
 n <- length(cells)
 grDevices::cairo_pdf(out, width = 8.5, height = 11, family = "Arial")
-par(ps = 9, col.axis = ink, fg = ink, bty = "n", oma = c(1.4, 0, 4.2, 0.4))
+par(ps = 9, col.axis = ink, fg = ink, bty = "n", oma = c(1.4, 0, 5.2, 0.4))
 layout(cbind(seq(1, by = 4, length.out = n), seq(2, by = 4, length.out = n), seq(3, by = 4, length.out = n), seq(4, by = 4, length.out = n)),
        widths = c(1.45, 2, 2, 2))
 for (i in seq_len(n)) {
@@ -109,11 +109,11 @@ mtext(expression(bold("kernel, " * Delta * "F/F"[0] * " per AP")), side = 3, out
 mtext(expression(bold("STA, " * Delta * "F/F"[0])), side = 3, outer = TRUE, line = 1.0, at = 0.16 + 2.5 * 0.28, cex = 0.8)
 regs <- unique(unlist(lapply(cells, function(c) vapply(seq_along(c$windows), function(k) sprintf("%d %s", k, c$windows[[k]]$name), ""))))
 mtext(sprintf("Target-ROI kernels and STAs by region, producer dF/F0, %s. Free-vector, lambda %s, +/-5 s; masked frames: '%s'.",
-      basename(j$klabFolder), j$settings$lambda, j$settings$fvMode), side = 3, outer = TRUE, line = 3.2, cex = 0.66, adj = 0, at = 0.01, font = 2)
+      basename(j$klabFolder), j$settings$lambda, j$settings$fvMode), side = 3, outer = TRUE, line = 4.2, cex = 0.66, adj = 0, at = 0.01, font = 2)
 mtext(sprintf("Regions in file order: first ink, second orange, third blue (%s). Zero aligned; zeroed on mean over -1 to -0.3 s (gray). Normalized: each curve / its max |value| over 0-5 s.",
-      paste(unique(sub("^[0-9]+ ", "", regs)), collapse = ", ")), side = 3, outer = TRUE, line = 2.4, cex = 0.55, adj = 0, at = 0.01)
+      paste(unique(sub("^[0-9]+ ", "", regs)), collapse = ", ")), side = 3, outer = TRUE, line = 3.4, cex = 0.55, adj = 0, at = 0.01)
 mtext(sprintf("Each column one y; kernel and STA columns share y. Only curves from >= %d APs set the y scales (others in italics in the row label); a panel that runs off them says 'clipped'.", MINAP),
-      side = 3, outer = TRUE, line = 1.75, cex = 0.55, adj = 0, at = 0.01)
+      side = 3, outer = TRUE, line = 2.75, cex = 0.55, adj = 0, at = 0.01)
 ptxt <- if (is.null(nul)) "No null run supplied." else sprintf("Baseline pre-AP p: excursion mean(-1..-0.3) - mean(-5..-2) vs APs shifted 20 s..T-20 s / shifted +/-10-40 s; * = both below 0.05/%d.", length(nul$results))
 nn0 <- if (length(none)) paste0(" No kernel in any region: ", paste(vapply(none, function(c) c$id, ""), collapse = ", "), ".") else ""
 mtext(paste0(ptxt, nn0), side = 1, outer = TRUE, line = 0.1, cex = 0.5, adj = 0, at = 0.01, col = "grey30")
