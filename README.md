@@ -203,8 +203,9 @@ Actively developed by Richard Anthony DeFazio. **Not peer reviewed, and not vers
 release** — treat results as you would any analysis you ran yourself, and read the
 diagnostics rather than the headline number.
 
-There is no preprint or DOI yet, so cite the tool by URL and commit; the
-[Methods reference](https://kernel.tonydefazio.com/methods) carries a suggested form.
+There is no preprint or DOI yet, so cite the tool by URL and commit. [`CITATION.cff`](CITATION.cff)
+drives GitHub's *Cite this repository* button, and the
+[Methods reference](https://kernel.tonydefazio.com/methods) carries the same suggested form.
 
 Bug reports, format problems and "it did something strange with my recording" are all
 welcome as GitHub issues. Please include the *shape* of the recording — frames, ROIs,
