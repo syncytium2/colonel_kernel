@@ -42,13 +42,19 @@ for (i in seq_along(cells)) {
     cells[[i]]$windows[[k]] <- w
   }
 }
-curves <- function(pick) unlist(lapply(cells, function(c) lapply(Filter(function(w) isTRUE(w$analyzable) && pick(w), c$windows),
-  function(w) c(list(n = w$kn[inv(w$t)]), list(r = c(w$kk[inv(w$t)], w$ss[inv(w$ts)]))))), recursive = FALSE)
+# The values (in view) of every curve that may set a scale: $n normalized kernels, $r raw kernels and STAs.
+curves <- function(pick) {
+  n <- c(); r <- c()
+  for (c in cells) for (w in c$windows) if (isTRUE(w$analyzable) && pick(w)) {
+    n <- c(n, w$kn[inv(w$t)]); r <- c(r, w$kk[inv(w$t)], w$ss[inv(w$ts)])
+  }
+  list(n = n[is.finite(n)], r = r[is.finite(r)])
+}
 pad <- function(r) r + c(-0.06, 0.06) * diff(r)
 setters <- curves(function(w) w$sets)
-if (!length(setters)) setters <- curves(function(w) TRUE)
-yN <- pad(range(unlist(setters[names(setters) == "n"]), na.rm = TRUE))
-yR <- pad(range(unlist(setters[names(setters) == "r"]), na.rm = TRUE))
+if (!length(setters$r)) setters <- curves(function(w) TRUE)
+yN <- pad(range(setters$n))
+yR <- pad(range(setters$r))
 
 ink <- "#222222"; grid0 <- "grey60"; red <- "#C0392B"
 ax <- function(side, ...) axis(side, tcl = -0.2, lwd = 0.5, cex.axis = 0.62, mgp = c(1, if (side == 1) 0.1 else 0.3, 0), las = 1, ...)
