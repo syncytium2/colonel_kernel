@@ -37,14 +37,15 @@ first (canonical), then this.
   `<Dropbox>/darkroom/colonel_kernel/kernel_r4_by_treatment_20261207/`. Shared with the jsMLspike
   lane. Everything before it (the 12-01/12-02 kernels, null and grid) was built on stale inputs
   and is history.
-- **r5 is coming** (065 interface2 apv, 2026-12-07): one blanking change on 431 plus any E-row
-  cause rulings; tracking and ROIs stay final ("Keep 11-25 final"). interface2 will ping when
-  r5 lands.
+- **r5 landed and was run (2026-12-07):** `<Dropbox>/data/rawF_kernel_test/export-r5_20261207/`;
+  kernels in `<Dropbox>/darkroom/colonel_kernel/kernel_r5_by_treatment_20261207/` (supersedes r4;
+  sent to the jsMLspike lane). Only slice 431 changed (one window now blank); the other 13 are
+  identical to r4 in every number. Whether r5 is the last version has not been said.
 
 ## ▶ Next action
 
-When r5 klabs land: rerun `kernel_by_window.mjs` (in the folder above) on them, into a new
-dated folder, and re-send the result to the jsMLspike lane. Until then, Tony's decisions below.
+Tony's decisions below. Before reviewing on the lab viewer, point `CK_LAB_RAW_DIR` at the
+export-r5 folder (it was started on r4).
 
 ## Open items
 
@@ -60,6 +61,8 @@ dated folder, and re-send the result to the jsMLspike lane. Until then, Tony's d
   klab whose spike sha256 is not current; record spike cell/revision/sha256, db4 and tables
   revisions and the interface2 commit in every output. The r4 klabs already carry
   `spikes.source` and `provenance`; the page does not yet check them.
+- **db4 sha256 (+ mtime) and the tables revision in the klab?** Asked by jsMLspike via interface2
+  (2026-12-07). A contract change; interface2 waits for agreed field names.
 - **Contract v3 reader questions still open:** F0 for the page's own extraction variants over
   NaN gaps; whether `onset-only` frames are masked (today: yes); `spikes.gaps` handling.
 - Offered, not asked: a klab for slice 186 (TTX); the senktide/TTX cohort is separate and
