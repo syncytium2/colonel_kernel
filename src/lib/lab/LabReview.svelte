@@ -223,6 +223,34 @@
     };
   });
 
+  // Vertical offset: each curve less its own mean over lags −1 to −0.3 s, kernel and STA alike
+  // (Tony, 2026-12-02: "appropriate for now"; the darkroom grids' rule). On by default; the
+  // peak and t50 in the tables are read from the zeroed curve. τ decay and acausal are not.
+  const ZERO_WIN = [-1, -0.3];
+  let zeroPre = $state(true);
+  const offsetOf = (ys, lag) => {
+    if (!zeroPre) return 0;
+    let s = 0;
+    let n = 0;
+    for (let i = 0; i < ys.length; i++) {
+      if (lag[i] >= ZERO_WIN[0] && lag[i] < ZERO_WIN[1] && Number.isFinite(ys[i])) {
+        s += ys[i];
+        n++;
+      }
+    }
+    return n ? s / n : 0;
+  };
+  const zeroed = (ys, lag) => {
+    const o = offsetOf(ys, lag);
+    return o ? Array.from(ys, (v) => v - o) : ys;
+  };
+  const lagOf = (k) => k.times ?? Array.from(k.samples, (_, i) => (i - k.zeroIndex) * k.dt);
+  const kernelYs = (v) => {
+    const k = kernelFor(v, method);
+    return zeroed(k.samples, lagOf(k));
+  };
+  const staYs = (v) => zeroed(v.sta.samples, v.sta.times);
+
   // NaN (a hidden free-vector) becomes null, which the plot draws as nothing.
   const scale = (ys) => (unitPeak ? normalizeUnitPeak(ys) : Array.from(ys, (v) => (Number.isFinite(v) ? v : null)));
   const shownOf = (res) => {
@@ -265,9 +293,9 @@
         const k0 = kernelFor(parts[0].v, method);
         const lag = Array.from(k0.times ?? k0.samples.map((_, i) => (i - k0.zeroIndex) * k0.dt));
         // Later regions drawn first, so the first region (baseline) is on top.
-        const kernel = { lag, series: [...parts].reverse().map((p) => ({ ys: scale(kernelFor(p.v, method).samples), stroke: p.color, width: 2 })) };
+        const kernel = { lag, series: [...parts].reverse().map((p) => ({ ys: scale(kernelYs(p.v)), stroke: p.color, width: 2 })) };
         const ok = parts.filter((p) => p.v.sta && !p.v.sta.empty);
-        const sta = ok.length ? { lag: Array.from(ok[0].v.sta.times), series: [...ok].reverse().map((p) => ({ ys: scale(p.v.sta.samples), stroke: p.color, width: 2 })) } : null;
+        const sta = ok.length ? { lag: Array.from(ok[0].v.sta.times), series: [...ok].reverse().map((p) => ({ ys: scale(staYs(p.v)), stroke: p.color, width: 2 })) } : null;
         out[r.name] = { kernel, sta };
         continue;
       }
@@ -275,9 +303,9 @@
       if (!shown.length) continue;
       const k0 = kernelFor(shown[0], method);
       const lag = Array.from(k0.times ?? k0.samples.map((_, i) => (i - k0.zeroIndex) * k0.dt));
-      const kernel = { lag, series: penned(shown).map(({ v, pen }) => ({ ys: scale(kernelFor(v, method).samples), ...pen })) };
+      const kernel = { lag, series: penned(shown).map(({ v, pen }) => ({ ys: scale(kernelYs(v)), ...pen })) };
       const ok = shown.filter((v) => v.sta && !v.sta.empty);
-      const sta = ok.length ? { lag: Array.from(ok[0].sta.times), series: penned(ok).map(({ v, pen }) => ({ ys: scale(v.sta.samples), ...pen })) } : null;
+      const sta = ok.length ? { lag: Array.from(ok[0].sta.times), series: penned(ok).map(({ v, pen }) => ({ ys: scale(staYs(v)), ...pen })) } : null;
       out[r.name] = { kernel, sta };
     }
     return out;
@@ -350,12 +378,26 @@
   const mOf = (v) => (method === 'fv' ? v.fv : method === 'pm' ? v.pm : v.shaped);
   // t50 rise (timing.js): the lag where the curve last crosses half its reported peak on the
   // way up to it. Shown in place of the peak lag (Tony, 2026-11-20).
-  const kernelT50 = (v) => {
+  // All read from the curve as drawn (zeroed when zeroing is on). A constant shift does not move
+  // the peak, so the peak lag is the reported one; the peak height and t50 are re-read.
+  const kernelRead = (v) => {
     const k = kernelFor(v, method);
-    const lag = k.times ?? Array.from(k.samples, (_, i) => (i - k.zeroIndex) * k.dt);
-    return riseCrossingLag(k.samples, lag, indexAtLag(lag, mOf(v).peakLagS));
+    const lag = lagOf(k);
+    const off = offsetOf(k.samples, lag);
+    const zs = off ? Array.from(k.samples, (y) => y - off) : k.samples;
+    const i = indexAtLag(lag, mOf(v).peakLagS);
+    return { off, peak: zs[i], t50: riseCrossingLag(zs, lag, i) };
   };
-  const staT50 = (v) => (v.sta && !v.sta.empty ? riseCrossingLag(v.sta.samples, v.sta.times, indexAtLag(v.sta.times, v.agreement.staPeakLagS)) : NaN);
+  const staRead = (v) => {
+    if (!v.sta || v.sta.empty) return { off: NaN, peak: NaN, t50: NaN };
+    const off = offsetOf(v.sta.samples, v.sta.times);
+    const zs = off ? Array.from(v.sta.samples, (y) => y - off) : v.sta.samples;
+    const i = indexAtLag(v.sta.times, v.agreement.staPeakLagS);
+    return { off, peak: zs[i], t50: riseCrossingLag(zs, v.sta.times, i) };
+  };
+  const ZERO_HELP = 'offset subtracted: the curve\'s own mean over lags −1 to −0.3 s (Tony 2026-12-02). Peak and t50 are read from the zeroed curve; τ decay and acausal are from the recovery, not zeroed.';
+  // Shaded on every panel while zeroing is on, so a zeroed curve is never mistaken for a raw one.
+  const zeroBand = $derived(zeroPre ? [{ x0: ZERO_WIN[0], x1: ZERO_WIN[1], color: dark ? 'rgba(255,107,107,0.16)' : 'rgba(200,16,46,0.10)', label: 'zeroed', labelColor: dark ? '#ff6b6b' : '#c8102e' }] : null);
   const verdictFor = (r, res) => {
     const rec = recs.get(r.name);
     if (!rec || !res?.window) return null;
@@ -403,6 +445,7 @@
         {#each rows as r (r.name)}<option value={r.name} disabled={!bands[r.name]}>{r.sliceId}</option>{/each}
       </select>
     </label>
+    <label class="check" title={ZERO_HELP}><input type="checkbox" bind:checked={zeroPre} /> zero on −1 to −0.3 s</label>
     <label class="check"><input type="checkbox" bind:checked={unitPeak} /> unit peak (shape only)</label>
     {#if dirLabel}<span class="where">{dirLabel}</span>{/if}
     </div>
@@ -425,8 +468,8 @@
   {#if listError}<p class="err">{listError}</p>{/if}
 
   <div class="grid">
-    <div class="colhead">Recovered kernel, {METHODS.find((m) => m.id === method).label}{windowName === OVERLAY ? '; regions superimposed, one extraction (the top one ticked), spikes per region in the table' : ''}{scaleFrom === OWN && !yManual ? '; amplitude axes DIFFER between rows' : ''}</div>
-    <div class="colhead">Spike-triggered average</div>
+    <div class="colhead">Recovered kernel, {METHODS.find((m) => m.id === method).label}<span class="zflag" title={ZERO_HELP}>{zeroPre ? 'ZEROED: −1 to −0.3 s mean subtracted' : 'RAW: not zeroed'}</span>{windowName === OVERLAY ? '; regions superimposed, one extraction (the top one ticked), spikes per region in the table' : ''}{scaleFrom === OWN && !yManual ? '; amplitude axes DIFFER between rows' : ''}</div>
+    <div class="colhead">Spike-triggered average<span class="zflag" title={ZERO_HELP}>{zeroPre ? 'ZEROED: −1 to −0.3 s mean subtracted' : 'RAW: not zeroed'}</span></div>
     {#each rows as r, k (r.name)}
       {#if !focusRow || focusRow === r.name}
       {@const res = results[r.name]}
@@ -479,19 +522,20 @@
       <div class="cell">
         {#if b}
           <div class="plotbox">
-          {#key `${b.kernel.series.length}-${method}-${dark}-${plotHeight}-${yKey}-${unitPeak}`}
-            <Plot axisColor="var(--text-h)" gridColor="var(--border)" xs={b.kernel.lag} seriesList={b.kernel.series} xRange={LAG_RANGE} {yRange} yAxisSize={60} padRight={12}
+          {#key `${b.kernel.series.length}-${method}-${dark}-${plotHeight}-${yKey}-${unitPeak}-${zeroPre}`}
+            <Plot axisColor="var(--text-h)" gridColor="var(--border)" xs={b.kernel.lag} seriesList={b.kernel.series} xRange={LAG_RANGE} {yRange} yAxisSize={60} padRight={12} regions={zeroBand}
               cursorPoints={false} zeroLine yZeroLine zeroLineColor="var(--text)" grid={false} xTickStep={1} yTickSpace={16} xLabel="lag (s)" yLabel={unitPeak ? 'peak = 1' : 'dF/F₀ per spike'} height={plotHeight} />
           {/key}
           </div>
           <table class="mini">
             <thead>
-              <tr><th></th><th title={T50_HELP}>t50 (s)</th><th title="causal-lobe maximum, lag ≥ 0">peak (dF/F₀)</th><th title="exponential fit to the tail after the peak">τ decay (s)</th><th title="negative-lag energy ÷ causal energy">acausal</th></tr>
+              <tr><th></th><th title={T50_HELP}>t50 (s)</th><th title="causal-lobe maximum, lag ≥ 0, of the curve as drawn">peak (dF/F₀)</th>{#if zeroPre}<th class="zcol" title={ZERO_HELP}>offset</th>{/if}<th title="exponential fit to the tail after the peak">τ decay (s)</th><th title="negative-lag energy ÷ causal energy">acausal</th></tr>
             </thead>
             <tbody>
               {#each tableRows(res) as t (t.key)}
                 {@const m = mOf(t.v)}
-                <tr class:ghost={t.ghost}><td class="name"><span class="swatch" style:--c={t.color}></span>{t.label}</td><td>{fmt(kernelT50(t.v), 2)}</td><td>{fmt(m.peakAmp, 4)}</td><td>{fmt(m.tauDecayS)}</td><td>{fmt(m.acausalRatio, 2)}</td></tr>
+                {@const kr = kernelRead(t.v)}
+                <tr class:ghost={t.ghost}><td class="name"><span class="swatch" style:--c={t.color}></span>{t.label}</td><td>{fmt(kr.t50, 2)}</td><td>{fmt(kr.peak, 4)}</td>{#if zeroPre}<td class="zcol">{fmt(kr.off, 4)}</td>{/if}<td>{fmt(m.tauDecayS)}</td><td>{fmt(m.acausalRatio, 2)}</td></tr>
               {/each}
             </tbody>
           </table>
@@ -500,18 +544,19 @@
       <div class="cell">
         {#if b?.sta}
           <div class="plotbox">
-          {#key `${b.sta.series.length}-${dark}-${plotHeight}-${yKey}-${unitPeak}`}
-            <Plot axisColor="var(--text-h)" gridColor="var(--border)" xs={b.sta.lag} seriesList={b.sta.series} xRange={LAG_RANGE} {yRange} yAxisSize={60} padRight={12}
+          {#key `${b.sta.series.length}-${dark}-${plotHeight}-${yKey}-${unitPeak}-${zeroPre}`}
+            <Plot axisColor="var(--text-h)" gridColor="var(--border)" xs={b.sta.lag} seriesList={b.sta.series} xRange={LAG_RANGE} {yRange} yAxisSize={60} padRight={12} regions={zeroBand}
               cursorPoints={false} zeroLine yZeroLine zeroLineColor="var(--text)" grid={false} xTickStep={1} yTickSpace={16} xLabel="lag (s)" yLabel={unitPeak ? 'peak = 1' : 'dF/F₀'} height={plotHeight} />
           {/key}
           </div>
           <table class="mini">
             <thead>
-              <tr><th></th><th title={T50_HELP}>t50 (s)</th><th title="maximum over ±2 s">peak (dF/F₀)</th></tr>
+              <tr><th></th><th title={T50_HELP}>t50 (s)</th><th title="maximum over ±2 s, of the curve as drawn">peak (dF/F₀)</th>{#if zeroPre}<th class="zcol" title={ZERO_HELP}>offset</th>{/if}</tr>
             </thead>
             <tbody>
               {#each tableRows(res) as t (t.key)}
-                <tr class:ghost={t.ghost}><td class="name"><span class="swatch" style:--c={t.color}></span>{t.label}</td><td>{fmt(staT50(t.v), 2)}</td><td>{fmt(t.v.agreement.staPeakAmp, 4)}</td></tr>
+                {@const sr = staRead(t.v)}
+                <tr class:ghost={t.ghost}><td class="name"><span class="swatch" style:--c={t.color}></span>{t.label}</td><td>{fmt(sr.t50, 2)}</td><td>{fmt(sr.peak, 4)}</td>{#if zeroPre}<td class="zcol">{fmt(sr.off, 4)}</td>{/if}</tr>
               {/each}
             </tbody>
           </table>
@@ -571,6 +616,10 @@
   /* Verdicts should pop (Tony, 2026-11-20): red and bold. */
   .verdict { color: #c8102e; font-weight: 700; font-size: 14px; }
   .rname { color: var(--c); font-weight: 600; margin: 0 4px; }
+  /* The vertical-offset flag: never silent (Tony, 2026-12-07). */
+  .zflag { margin-left: 10px; padding: 0 6px; border: 1.5px solid #c8102e; border-radius: 4px; color: #c8102e; font-size: 11.5px; font-weight: 700; cursor: help; }
+  .mini .zcol { color: #c8102e; }
+  @media (prefers-color-scheme: dark) { .zflag { border-color: #ff6b6b; color: #ff6b6b; } .mini .zcol { color: #ff6b6b; } }
   .rname:first-child { margin-left: 0; }
   @media (prefers-color-scheme: dark) { .verdict { color: #ff6b6b; } }
   /* Each plot's numbers sit beside it, not under it (Tony, 2026-11-20): stacked, the tables
