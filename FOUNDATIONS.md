@@ -535,6 +535,11 @@ Commitments that make the claim *real* (browser-enforced, auditable):
   `index.html` carries no CSP so the dev server (HMR) works, while the shipped artifact is fully
   locked down. Set it while the app is small; retrofitting is painful.
 - **No persistent storage of user data** beyond explicit, user-controlled local file open / download.
+  > **Amended 2026-12-07 ([ADR-0057](docs/adr/0057-lab-pages-may-save-derived-results-locally.md),
+  > Tony: *"casual users dont need it. we do"*).** This holds for the **public app**. The
+  > **lab-only pages** (dev server only, ADR-0048 and ADR-0053) may save results derived from
+  > recordings in the browser on the lab machine, keyed on every input including the code, shown
+  > on the page and clearable. None of it ships; `lab-check` asserts that.
 - **Verification ritual:** after deploy, open dev tools → Network tab → reload → confirm only
   same-origin requests, nothing else. Run this against the **built/deployed** artifact
   (`npm run preview` or production), not the dev server, which is intentionally unrestricted
