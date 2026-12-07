@@ -293,7 +293,7 @@
 
   // Lab pages only: the nav can fold. Never true in a production build (the lab tabs are
   // unreachable there), so the public app's nav is unchanged.
-  const onLabPage = $derived(import.meta.env.DEV && (tab === LAB_TAB || tab === LAB_REVIEW_TAB));
+  const onLabPage = $derived(import.meta.env.DEV && (tab === LAB_TAB || tab === LAB_REVIEW_TAB || tab === REVIEW_TAB));
   let navFolded = $state(false);
 </script>
 
@@ -330,6 +330,7 @@
     {/if}
     {#if LabReview}
       <button class="labbtn" class:active={tab === LAB_REVIEW_TAB} onclick={() => (tab = LAB_REVIEW_TAB)} title="Lab only, dev server only: every recording's kernel and STA on one scale">LAB · Kernel review</button>
+    {/if}
     {#if ReviewPage}
       <button class="labbtn" class:active={tab === REVIEW_TAB} onclick={() => (tab = REVIEW_TAB)} title="Lab only, dev server only: review jsMLspike's inferred events, blind">LAB · jsMLspike review</button>
     {/if}
