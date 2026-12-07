@@ -27,6 +27,7 @@ for marker in 'LabPicker' '__lab/recordings' '__lab/file' 'lab-recordings-on-ser
               'LabExtraction' '__lab/raw-recordings' '__lab/raw-file' 'colonel-lab-recording' \
               'F0 held constant' '__lab/raw-verdicts' 'kernel_review.tsv' \
               'LabReview' 'every recording, one scale' 'KernelFit' 'clean and fit' \
+              'BusyOverlay' 'clicks are held until done' 'regions 1–3 superimposed' \
               'jsmlspike-result/1' 'DRIVER.F0_LOW' 'DRIVER.MASK_NOT_SUPPORTED' 'R1.T0_UNREVIEWED' \
               'prctile10-unmasked' 'review-engine-on-serve' 'syncytium2/jsMLspike' \
               'ReviewPage' '__review/' 'jsmlspike_review.jsonl' 'review-page/0.1.0' 'jsmlspike-review/1'; do

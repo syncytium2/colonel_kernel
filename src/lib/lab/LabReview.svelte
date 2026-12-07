@@ -19,6 +19,7 @@
   import { parseVerdicts, currentVerdict, verdictKey, isStale } from './verdicts.js';
   import { riseCrossingLag, indexAtLag } from './timing.js';
   import KernelFit from './KernelFit.svelte';
+  import BusyOverlay from './BusyOverlay.svelte';
 
   const scheme = typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   let dark = $state(!!scheme?.matches);
@@ -69,6 +70,18 @@
   let listError = $state(null);
   let loading = $state('');
 
+  // Superimposed windows (Tony, 2026-12-07: "superimpose baseline, treat1, treat2 if
+  // available"): a file's first three regions in file order, each recovered on its own, one
+  // curve per region, one extraction only (the top one ticked in the legend). A file with fewer
+  // regions draws what it has. Colours by position, as in the darkroom figures: first region
+  // in the text colour, second orange, third blue.
+  const OVERLAY = 'regions 1–3 superimposed';
+  const OVERLAY_N = 3;
+  const REGION_COLORS_LIGHT = ['var(--text-h)', '#d55e00', '#0072b2'];
+  const REGION_COLORS_DARK = ['var(--text-h)', '#e69f00', '#56b4e9'];
+  const RCOL = $derived(dark ? REGION_COLORS_DARK : REGION_COLORS_LIGHT);
+  const overlayWindows = (rec) => analysisWindows(rec).slice(1, 1 + OVERLAY_N);
+
   let windowName = $state('baseline');
   let method = $state('fv');
   let unitPeak = $state(false);
@@ -86,6 +99,7 @@
   // changing does not recompute the other rows.
   const cache = new Map();
   let computing = $state('');
+  let progress = $state(null); // { done, total } of the step under way, for the busy overlay
 
   let verdictRows = $state.raw([]);
   async function loadVerdicts() {
@@ -109,7 +123,8 @@
     }
     for (let k = 0; k < rows.length; k++) {
       const name = rows[k].name;
-      loading = `reading ${name} (${k + 1} of ${rows.length})`;
+      loading = `reading ${rows[k].sliceId}`;
+      progress = { done: k, total: rows.length };
       try {
         const r = await fetch('/__lab/raw-file?name=' + encodeURIComponent(name));
         if (!r.ok) throw new Error(await r.text());
@@ -121,6 +136,7 @@
       }
     }
     loading = '';
+    progress = null;
   }
   loadVerdicts();
   loadAll();
@@ -134,6 +150,7 @@
       if (!rec) continue;
       for (const g of rec.regions) if (!names.includes(g.name)) names.push(g.name);
     }
+    if (names.length > 2) names.push(OVERLAY);
     return names;
   });
   const windowOf = (rec) => analysisWindows(rec).find((w, i) => (windowName === 'whole recording' ? i === 0 : i > 0 && w.name.trim().toLowerCase() === windowName.trim().toLowerCase())) ?? null;
@@ -149,10 +166,12 @@
     let k = 0;
     const keyOf = (name, roiIndex) => JSON.stringify([name, roiIndex, wn, args.lambda, args.pensubK, args.fvMode]);
     let id;
+    let raf;
     const next = () => {
       if (cancelled) return;
       if (k >= wanted.length) {
         computing = '';
+        progress = null;
         return;
       }
       const { name, roiIndex } = wanted[k++];
@@ -164,21 +183,43 @@
         return;
       }
       const rec = recs.get(name);
-      computing = `computing ${rec.sliceId} (${k} of ${wanted.length})`;
-      const w = windowOf(rec);
+      computing = `computing ${rec.sliceId}${wn === OVERLAY ? ', three regions' : ''}`;
+      progress = { done: k - 1, total: wanted.length };
+      // Let the busy overlay paint BEFORE the main thread freezes in recovery: requestAnimationFrame
+      // runs just before the next paint, and a timeout set there runs after it.
+      raf = requestAnimationFrame(() => (id = setTimeout(() => step(name, roiIndex, rec, key), 0)));
+    };
+    const step = (name, roiIndex, rec, key) => {
+      if (cancelled) return;
       try {
-        out[name] = w ? { result: analyzeVariants(rec, { roiIndex, startS: w.startS, endS: w.endS, ...args }), window: w } : { error: `no region named "${wn}"` };
+        if (wn === OVERLAY) {
+          // Each region recovered on its own. `result`/`window` stay the first region that
+          // recovered, so the verdict, the row's header and clean + fit read it as before.
+          const parts = overlayWindows(rec).map((w) => {
+            try {
+              return { window: w, result: analyzeVariants(rec, { roiIndex, startS: w.startS, endS: w.endS, ...args }) };
+            } catch (e) {
+              return { window: w, error: String(e?.message ?? e) };
+            }
+          });
+          const first = parts.find((p) => p.result);
+          out[name] = first ? { result: first.result, window: first.window, overlay: parts } : { error: parts[0]?.error ?? 'no regions in this file' };
+        } else {
+          const w = windowOf(rec);
+          out[name] = w ? { result: analyzeVariants(rec, { roiIndex, startS: w.startS, endS: w.endS, ...args }), window: w } : { error: `no region named "${wn}"` };
+        }
       } catch (e) {
         out[name] = { error: String(e?.message ?? e) };
       }
       cache.set(key, out[name]);
       results = { ...out };
-      id = setTimeout(next, 0);
+      next();
     };
     id = setTimeout(next, 20);
     return () => {
       cancelled = true;
       clearTimeout(id);
+      cancelAnimationFrame(raf);
     };
   });
 
@@ -195,11 +236,42 @@
     return [...shown].reverse().map((v) => ({ v, pen: has && v.id !== PRIMARY ? { stroke: COLORS[v.id] + '40', width: 1, ghost: true } : { stroke: COLORS[v.id], width: 2 } }));
   };
 
+  // Superimposed: per region, the one extraction drawn (the top one shown), with its colour.
+  const overlayParts = (res) => {
+    const vid = shownOf(res)[0]?.id;
+    return (res?.overlay ?? []).map((p, i) => ({
+      ...p,
+      color: RCOL[i],
+      v: vid ? p.result?.variants.find((x) => x.id === vid && x.analyzable) : null,
+    }));
+  };
+  // The rows of the numbers tables: one per extraction, or one per region when superimposed.
+  const tableRows = (res) => {
+    if (res?.overlay) {
+      return overlayParts(res).filter((p) => p.v).map((p) => ({ key: p.window.name, label: `${p.window.name} (${p.result.spikeTimes.length})`, color: p.color, v: p.v, ghost: false }));
+    }
+    const shown = shownOf(res);
+    return shown.map((v) => ({ key: v.id, label: SHORT[v.id] ?? v.id, color: COLORS[v.id], v, ghost: v.id !== PRIMARY && shown[0]?.id === PRIMARY }));
+  };
+
   // Per row: the kernel band and the STA band, as the single-recording page builds them.
   const bands = $derived.by(() => {
     const out = {};
     for (const r of rows) {
-      const shown = shownOf(results[r.name]);
+      const res = results[r.name];
+      if (res?.overlay) {
+        const parts = overlayParts(res).filter((p) => p.v);
+        if (!parts.length) continue;
+        const k0 = kernelFor(parts[0].v, method);
+        const lag = Array.from(k0.times ?? k0.samples.map((_, i) => (i - k0.zeroIndex) * k0.dt));
+        // Later regions drawn first, so the first region (baseline) is on top.
+        const kernel = { lag, series: [...parts].reverse().map((p) => ({ ys: scale(kernelFor(p.v, method).samples), stroke: p.color, width: 2 })) };
+        const ok = parts.filter((p) => p.v.sta && !p.v.sta.empty);
+        const sta = ok.length ? { lag: Array.from(ok[0].v.sta.times), series: [...ok].reverse().map((p) => ({ ys: scale(p.v.sta.samples), stroke: p.color, width: 2 })) } : null;
+        out[r.name] = { kernel, sta };
+        continue;
+      }
+      const shown = shownOf(res);
       if (!shown.length) continue;
       const k0 = kernelFor(shown[0], method);
       const lag = Array.from(k0.times ?? k0.samples.map((_, i) => (i - k0.zeroIndex) * k0.dt));
@@ -297,7 +369,7 @@
   <header class="bar">
     <div class="titlerow">
       <h2>Kernel review</h2>
-      {#if loading || computing}<span class="busy">{loading || computing}…</span>{/if}
+      {#if loading || computing}<span class="busy">{loading || computing}…</span><BusyOverlay text={loading || computing} done={progress?.done} total={progress?.total} />{/if}
       {#if focusRow}
         <span class="focusnote">focused on {rows.find((r) => r.name === focusRow)?.sliceId}</span>
         <button class="fold" onclick={() => (focusRow = '')}>show all recordings</button>
@@ -353,7 +425,7 @@
   {#if listError}<p class="err">{listError}</p>{/if}
 
   <div class="grid">
-    <div class="colhead">Recovered kernel, {METHODS.find((m) => m.id === method).label}{scaleFrom === OWN && !yManual ? '; amplitude axes DIFFER between rows' : ''}</div>
+    <div class="colhead">Recovered kernel, {METHODS.find((m) => m.id === method).label}{windowName === OVERLAY ? '; regions superimposed, one extraction (the top one ticked), spikes per region in the table' : ''}{scaleFrom === OWN && !yManual ? '; amplitude axes DIFFER between rows' : ''}</div>
     <div class="colhead">Spike-triggered average</div>
     {#each rows as r, k (r.name)}
       {#if !focusRow || focusRow === r.name}
@@ -382,9 +454,17 @@
           {@const a = rr.variants.find((v) => v.analyzable)?.agreement}
           <!-- Fixed slots, so the verdict sits in the same column on every row (Tony, 2026-11-20). -->
           <span class="verdict">verdict: {vd ? `${vd.verdict}${vd.stale ? ' (stale)' : ''}` : 'none'}</span>
+          {#if res.overlay}
+            {@const ps = overlayParts(res)}
+            {@const anyMasked = ps.some((p) => p.result?.masked.nFrames)}
+            <span title={ps.map((p) => `${p.window.name} ${fmt(p.window.startS, 0)}–${fmt(p.window.endS, 0)} s`).join('\n')}>{#each ps as p, i (i)}{#if i} · {/if}<span class="rname" style:--c={p.color}>{p.window.name}</span>{/each}</span>
+            <span class="num" title="spikes per region, in the order named">{ps.map((p) => p.result?.spikeTimes.length ?? '—').join(' / ')} spikes</span>
+            <span class="num" title={anyMasked && method === 'fv' ? `frames masked per region; free-vector: ${FV_MODE_LABELS[fvMode]}` : 'frames masked per region'}>{anyMasked ? `${ps.map((p) => p.result?.masked.nFrames ?? '—').join(' / ')} masked` : ''}{#if anyMasked && method === 'fv' && fvMode !== 'finite'}<span class="err">{fvMode === 'hide' ? ' · free-vector hidden' : ' · free-vector flagged'}</span>{/if}{#each ps.filter((p) => p.error) as p (p.window.name)}<span class="err"> · {p.window.name}: {p.error}</span>{/each}</span>
+          {:else}
           <span>{res.window.name} {fmt(rr.window.startS, 0)}–{fmt(rr.window.endS, 0)} s</span>
           <span class="num">{rr.spikeTimes.length} spikes</span>
           <span class="num" title={rr.masked.nFrames && method === 'fv' ? `free-vector: ${FV_MODE_LABELS[fvMode]}` : ''}>{rr.masked.nFrames ? `${rr.masked.nFrames} frames masked` : ''}{#if rr.masked.nFrames && method === 'fv' && fvMode !== 'finite'}<span class="err">{fvMode === 'hide' ? ' · free-vector hidden' : ' · free-vector flagged: masked frames fitted as 0'}</span>{/if}</span>
+          {/if}
           <span class="num">{a ? `STA events ${a.nAccepted} of ${a.nEvents}` : ''}</span>
           <span class="extra">
             <button class="fold" class:on={focusRow === r.name} title="Show only this recording; press again to show all" onclick={() => (focusRow = focusRow === r.name ? '' : r.name)}>focus</button>
@@ -409,9 +489,9 @@
               <tr><th></th><th title={T50_HELP}>t50 (s)</th><th title="causal-lobe maximum, lag ≥ 0">peak (dF/F₀)</th><th title="exponential fit to the tail after the peak">τ decay (s)</th><th title="negative-lag energy ÷ causal energy">acausal</th></tr>
             </thead>
             <tbody>
-              {#each shownOf(res) as v (v.id)}
-                {@const m = mOf(v)}
-                <tr class:ghost={v.id !== PRIMARY && shownOf(res)[0]?.id === PRIMARY}><td class="name"><span class="swatch" style:--c={COLORS[v.id]}></span>{SHORT[v.id] ?? v.id}</td><td>{fmt(kernelT50(v), 2)}</td><td>{fmt(m.peakAmp, 4)}</td><td>{fmt(m.tauDecayS)}</td><td>{fmt(m.acausalRatio, 2)}</td></tr>
+              {#each tableRows(res) as t (t.key)}
+                {@const m = mOf(t.v)}
+                <tr class:ghost={t.ghost}><td class="name"><span class="swatch" style:--c={t.color}></span>{t.label}</td><td>{fmt(kernelT50(t.v), 2)}</td><td>{fmt(m.peakAmp, 4)}</td><td>{fmt(m.tauDecayS)}</td><td>{fmt(m.acausalRatio, 2)}</td></tr>
               {/each}
             </tbody>
           </table>
@@ -430,8 +510,8 @@
               <tr><th></th><th title={T50_HELP}>t50 (s)</th><th title="maximum over ±2 s">peak (dF/F₀)</th></tr>
             </thead>
             <tbody>
-              {#each shownOf(res) as v (v.id)}
-                <tr class:ghost={v.id !== PRIMARY && shownOf(res)[0]?.id === PRIMARY}><td class="name"><span class="swatch" style:--c={COLORS[v.id]}></span>{SHORT[v.id] ?? v.id}</td><td>{fmt(staT50(v), 2)}</td><td>{fmt(v.agreement.staPeakAmp, 4)}</td></tr>
+              {#each tableRows(res) as t (t.key)}
+                <tr class:ghost={t.ghost}><td class="name"><span class="swatch" style:--c={t.color}></span>{t.label}</td><td>{fmt(staT50(t.v), 2)}</td><td>{fmt(t.v.agreement.staPeakAmp, 4)}</td></tr>
               {/each}
             </tbody>
           </table>
@@ -485,6 +565,7 @@
   .rowhead select { font: inherit; color: var(--text-h); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
   /* Verdicts should pop (Tony, 2026-11-20): red and bold. */
   .verdict { color: #c8102e; font-weight: 700; font-size: 14px; }
+  .rname { color: var(--c); font-weight: 600; }
   @media (prefers-color-scheme: dark) { .verdict { color: #ff6b6b; } }
   /* Each plot's numbers sit beside it, not under it (Tony, 2026-11-20): stacked, the tables
      made every row about twice the plot's height. Below 1300 px two columns of plot + table
