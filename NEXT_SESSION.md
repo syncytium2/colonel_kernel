@@ -11,6 +11,30 @@
 > [`docs/archive/NEXT_SESSION-history-2026-07-08.md`](docs/archive/NEXT_SESSION-history-2026-07-08.md)
 > — useful background, **not** current state.
 
+## Lab recording contract v3 (2026-12-07, branch `lab-contract-v3`, pushed, not merged)
+
+Blanked windows arrive as gaps (NaN); recovery masks them and keeps every spike
+([docs/lab-recording-contract.md](docs/lab-recording-contract.md)). The reader reads all 14
+export-r4 files with 0 refused. The free-vector under a mask has three modes, chosen on the
+review page under "free-vector when masked": finite support (default), hide it, or keep it
+flagged. Tony keeps all three for now (2026-12-06).
+`test:core` 265, `test:lab` 103, all pass.
+
+**Next action:** Tony decides when to merge `lab-contract-v3` into `main`.
+
+Open, each waiting on Tony unless noted:
+- `f0_bridged[]` and an `acquisition` object (exposure, camera) in a new versioned export.
+  Without the bridge windows, dF/F0 recomputed on 423 and 452 differs from `dff_production`.
+  This is known and explained.
+- 411 ROI 31 (flagged by interface2).
+- Where the frame stamp sits in the 20 ms exposure: **not blocking**, a fixed offset to
+  apply later (Tony, 2026-12-07). A draft email to Evident support exists in that
+  session's transcript.
+- Baseline-only kernels: 6 of 14 slices have fewer than 20 baseline spikes (411, 418, 434,
+  465, 468, 475).
+- Finite support piles up at the +5 s edge on heavy firers (452 baseline reports its peak
+  at 4.9 s); check the curve before trusting its peak lag.
+
 ## Kernel and STA review (2026-12-01, branch `lab-exclusions`, pushed, not merged)
 
 Both LAB pages now open on the producer dF/F0 only. Resume from the handoff, which holds the
