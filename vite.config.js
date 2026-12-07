@@ -1,9 +1,10 @@
 import { defineConfig } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { execSync } from 'node:child_process'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { appendFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync, openSync, readSync, closeSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { VERDICT_FILE, VERDICT_HEADER, verdictLine } from './src/lib/lab/verdicts.js'
 
 // Build-time git dates for the Tab 0 "born on / last updated" line. Baked in at
 // build (NOT fetched at runtime) — the strict CSP (connect-src 'none', §6) forbids
@@ -85,14 +86,27 @@ function injectCspOnBuild() {
 // attack surface on the one artifact FOUNDATIONS §6 asks people to be able to audit.
 const LAB_DIR = 'exports'
 const LAB_RE = /\.(csv|xlsx)$/i
+// Lab recordings with RAW fluorescence (ADR-0053): `<slice_id>.klab.json`. They default to
+// the same gitignored folder; CK_LAB_RAW_DIR points the dev server at another one (the
+// lab's export folder), so files need not be copied into the repo tree.
+const LAB_RAW_RE = /\.klab\.json$/i
 
 function labRecordingsOnServe() {
   const here = path.dirname(fileURLToPath(import.meta.url))
-  const dir = path.join(here, LAB_DIR)
+  const sources = [
+    { list: '/__lab/recordings', file: '/__lab/file', dir: path.join(here, LAB_DIR), label: LAB_DIR, re: LAB_RE },
+    {
+      list: '/__lab/raw-recordings',
+      file: '/__lab/raw-file',
+      dir: process.env.CK_LAB_RAW_DIR ? path.resolve(process.env.CK_LAB_RAW_DIR) : path.join(here, LAB_DIR),
+      label: process.env.CK_LAB_RAW_DIR ? 'CK_LAB_RAW_DIR' : LAB_DIR,
+      re: LAB_RAW_RE,
+    },
+  ]
 
-  function list() {
+  function list(src) {
     try {
-      return readdirSync(dir).filter((f) => LAB_RE.test(f)).sort()
+      return readdirSync(src.dir).filter((f) => src.re.test(f)).sort()
     } catch {
       return null // folder absent — a clone without local data is not an error
     }
@@ -102,27 +116,83 @@ function labRecordingsOnServe() {
     name: 'lab-recordings-on-serve',
     apply: 'serve',
     configureServer(server) {
-      server.middlewares.use('/__lab/recordings', (_req, res) => {
-        const files = list()
-        res.setHeader('Content-Type', 'application/json')
-        res.end(JSON.stringify({ dir: LAB_DIR, files: files ?? [], missing: files === null }))
+      // The review log (ADR-0053): GET returns it, POST appends ONE verdict to it. The only
+      // write this server makes, into the folder the lab recordings are read from, to one
+      // fixed file name. A line is never changed or removed; the newest line for a kernel is
+      // the verdict in force. After writing, the file is read back and the reply is what is
+      // on disk, so the page shows what was saved and not what it meant to save.
+      const rawDir = sources[1].dir
+      const logPath = path.join(rawDir, VERDICT_FILE)
+      const readLog = () => (existsSync(logPath) ? readFileSync(logPath, 'utf8') : '')
+      server.middlewares.use('/__lab/raw-verdicts', (req, res) => {
+        const reply = (code, body) => {
+          res.statusCode = code
+          res.setHeader('Content-Type', 'text/plain; charset=utf-8')
+          res.end(body)
+        }
+        if (req.method === 'GET') return reply(200, readLog())
+        if (req.method !== 'POST') return reply(405, 'GET or POST')
+        let body = ''
+        req.on('data', (c) => {
+          body += c
+          if (body.length > 20000) req.destroy()
+        })
+        req.on('end', () => {
+          try {
+            if (!existsSync(rawDir)) throw new Error('the lab recordings folder does not exist')
+            const line = verdictLine({ ...JSON.parse(body), time_utc: new Date().toISOString() })
+            const before = readLog()
+            if (before && before.split('\n')[0] !== VERDICT_HEADER) {
+              throw new Error(VERDICT_FILE + ' exists with another header; not written')
+            }
+            if (!before) writeFileSync(logPath, VERDICT_HEADER + '\n', { flag: 'wx' })
+            appendFileSync(logPath, line + '\n')
+            const after = readLog()
+            if (!after.endsWith(line + '\n')) throw new Error('written, but the line did not read back')
+            reply(200, after)
+          } catch (e) {
+            reply(400, String(e?.message ?? e))
+          }
+        })
       })
 
-      server.middlewares.use('/__lab/file', (req, res) => {
-        // Serve BY BASENAME out of the listing only. Never join user input onto the path:
-        // `?name=../../.env` would otherwise walk straight out of the repo.
-        const name = new URL(req.url, 'http://lab').searchParams.get('name') || ''
-        const files = list() ?? []
-        if (!files.includes(path.basename(name))) {
-          res.statusCode = 404
-          res.end('not in ' + LAB_DIR)
-          return
-        }
-        const full = path.join(dir, path.basename(name))
-        res.setHeader('Content-Type', 'application/octet-stream')
-        res.setHeader('Content-Length', statSync(full).size)
-        res.end(readFileSync(full))
-      })
+      for (const src of sources) {
+        server.middlewares.use(src.list, (_req, res) => {
+          const files = list(src)
+          // The cohort text of each recording, from the head of the file, so the picker can group them.
+          const cohorts = {}
+          if (src.re === LAB_RAW_RE) {
+            for (const f of files ?? []) {
+              const fd = openSync(path.join(src.dir, f), 'r')
+              try {
+                const buf = Buffer.alloc(2048)
+                const n = readSync(fd, buf, 0, buf.length, 0)
+                cohorts[f] = /"cohort":"([^"]*)"/.exec(buf.toString('utf8', 0, n))?.[1] ?? ''
+              } finally {
+                closeSync(fd)
+              }
+            }
+          }
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ dir: src.label, files: files ?? [], missing: files === null, cohorts }))
+        })
+
+        server.middlewares.use(src.file, (req, res) => {
+          // Serve BY BASENAME out of the listing only. Never join user input onto the path:
+          // `?name=../../.env` would otherwise walk straight out of the folder.
+          const name = new URL(req.url, 'http://lab').searchParams.get('name') || ''
+          const files = list(src) ?? []
+          if (!files.includes(path.basename(name))) {
+            res.statusCode = 404
+            res.end('not in ' + src.label)
+            return
+          }
+          const full = path.join(src.dir, path.basename(name))
+          res.setHeader('Content-Type', 'application/octet-stream')
+          res.setHeader('Content-Length', statSync(full).size)
+          res.end(readFileSync(full))
+        })
+      }
     },
   }
 }

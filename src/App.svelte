@@ -26,9 +26,13 @@
   // First-time landing is Tab 0 (Start here) — the accessible on-ramp for naive
   // users. Direct/screenshot links still work: #tab1 / #tab2 / #tab3 (and #tab0/#help)
   // pick their tab explicitly.
+  const LAB_TAB = 9;
+  const LAB_REVIEW_TAB = 10;
   function initialTab() {
     if (typeof location === 'undefined') return 0;
     const h = location.hash.replace('#', '');
+    if (h === 'lab' && import.meta.env.DEV) return LAB_TAB;
+    if (h === 'lab-review' && import.meta.env.DEV) return LAB_REVIEW_TAB;
     if (h === 'tab3') return 3;
     if (h === 'tab2') return 2;
     if (h === 'tab1') return 1;
@@ -36,6 +40,16 @@
     return 0;
   }
   let tab = $state(initialTab());
+
+  // DEV-ONLY lab page (ADR-0053): kernels compared across extractions of RAW fluorescence.
+  // Same arrangement as Tab 2's LabPicker (ADR-0048): the ONLY reference to the component is
+  // this dynamic import behind `import.meta.env.DEV`, which Vite substitutes to `false` in a
+  // build, so no chunk is emitted and `npm run lab-check` proves it. Never import it statically.
+  let LabExtraction = $state(null);
+  if (import.meta.env.DEV) import('./lib/lab/LabExtraction.svelte').then((m) => (LabExtraction = m.default));
+  // The review page (every recording, one scale): the same arrangement, the same rule.
+  let LabReview = $state(null);
+  if (import.meta.env.DEV) import('./lib/lab/LabReview.svelte').then((m) => (LabReview = m.default));
 
   // --- controls (FOUNDATIONS §11) ---
   // Surfaced by default: place spikes, shape the kernel, see the output.
@@ -271,10 +285,20 @@
     return { t, v, winSeconds: win * grid.dt };
   });
   const kernelXRange = $derived([-kernelDisplay.winSeconds, kernelDisplay.winSeconds]);
+
+  // Lab pages only: the nav can fold. Never true in a production build (the lab tabs are
+  // unreachable there), so the public app's nav is unchanged.
+  const onLabPage = $derived(import.meta.env.DEV && (tab === LAB_TAB || tab === LAB_REVIEW_TAB));
+  let navFolded = $state(false);
 </script>
 
 <main class="appmain">
   <!-- The way back to the parent site, the same on every tonydefazio.com destination. -->
+  <!-- Lab pages only (dev server only): the nav folds away to give the plots the screen
+       (Tony, 2026-11-20). The public tabs never show the fold and never lose the nav. -->
+  {#if onLabPage && navFolded}
+    <button class="navunfold" onclick={() => (navFolded = false)} title="Show the tabs">▾ tabs</button>
+  {:else}
   <p class="home"><a href="https://tonydefazio.com/">&larr; tonydefazio.com</a></p>
   <nav class="tabs">
     <button class:active={tab === 0} onclick={() => (tab = 0)} title="What this tool is + the mathematical reference">0 · Start here</button>
@@ -296,23 +320,37 @@
         {challenge3 ? '← Back to Learn' : '🎯 Guess the spikes'}
       </button>
     {/if}
+    {#if LabExtraction}
+      <button class="labbtn" class:active={tab === LAB_TAB} onclick={() => (tab = LAB_TAB)} title="Lab only, dev server only: kernels from raw fluorescence">LAB · Kernel extraction</button>
+    {/if}
+    {#if LabReview}
+      <button class="labbtn" class:active={tab === LAB_REVIEW_TAB} onclick={() => (tab = LAB_REVIEW_TAB)} title="Lab only, dev server only: every recording's kernel and STA on one scale">LAB · Kernel review</button>
+    {/if}
     <!-- Shared plot-width preference — both tabs obey it (2026-07-03 layout unification). -->
     <button class="widthbtn" onclick={() => (wide = !wide)} title="Toggle plot width">
       {wide ? '▥ Fit width' : '▤ Full width'}
     </button>
+    {#if onLabPage}
+      <button class="navfoldbtn" onclick={() => (navFolded = true)} title="Fold the tabs away">▴ hide tabs</button>
+    {/if}
   </nav>
+  {/if}
 
   <!-- The AP-independent dial: app chrome, not a rail control, so it is in the SAME place on
        every tab that carries a signal and never behind a fold. The premise it breaks
        (`calcium = spikes ⊗ kernel`) is assumed by all three of them, so the means of
        breaking it should not have to be hunted for on any of them. Hidden on Tab 0, whose
        premise figure is a composed argument rather than a signal this governs. -->
-  {#if tab !== 0}
+  {#if tab !== 0 && tab !== LAB_TAB && tab !== LAB_REVIEW_TAB}
     <ApIndependentBar bind:mix={apIndepMix} {tab} />
   {/if}
 
   {#if tab === 0}
     <Help onNavigate={navFromHelp} />
+  {:else if tab === LAB_TAB}
+    {#if LabExtraction}<LabExtraction />{/if}
+  {:else if tab === LAB_REVIEW_TAB}
+    {#if LabReview}<LabReview />{/if}
   {:else if tab === 2}
     {#if challenge2}
       <BeatTheColonel {wide} {apIndepMix} />
@@ -602,6 +640,10 @@
     color: var(--text-h);
     background: color-mix(in srgb, var(--accent) 10%, var(--bg));
   }
+  /* Dashed like the lab picker (ADR-0048): this button does not exist in the shipped app. */
+  .tabs button.labbtn {
+    border: 1px dashed var(--muted, #888);
+  }
   .challengebtn {
     border-color: var(--accent-border) !important;
     color: var(--accent) !important;
@@ -616,6 +658,21 @@
     margin-left: auto; /* push the width toggle to the right edge of the nav */
     font-family: var(--mono) !important;
     font-size: 13px !important;
+  }
+  /* Lab pages only: fold and unfold the nav. */
+  .navfoldbtn {
+    font-family: var(--mono) !important;
+    font-size: 13px !important;
+  }
+  .navunfold {
+    align-self: flex-end; /* on the right, with the other fold controls */
+    font: 12px var(--mono);
+    color: var(--text-h);
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 1px 8px;
+    cursor: pointer;
   }
 
   /* --- rail (tools) --- */

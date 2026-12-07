@@ -96,6 +96,28 @@
     // When set it REPLACES the ys/ys2 path. The series COUNT is fixed at init, so the parent
     // remounts (via {#key}) when the count changes. Off by default — only the kernel band uses it.
     seriesList = null,
+    // Axis ink and grid colour (tick labels, axis titles, tick marks; grid lines). Null keeps
+    // uPlot's defaults, which are black on a faint black grid: every existing plot passes
+    // nothing and is unchanged. The lab page (ADR-0053) passes theme variables so its axes
+    // stay readable when the system colour scheme is dark.
+    axisColor = null,
+    gridColor = null,
+    // Lab review page (Tony, 2026-11-20: "keep the zero line for x and y, but kill the rest").
+    // Every one is opt-in; the defaults leave every existing plot unchanged.
+    //   grid       false hides the grid lines on both axes (tick marks stay)
+    //   yZeroLine  a horizontal line at y = 0 (zeroLine is the vertical one at x = 0)
+    //   zeroLineColor  colour for both zero lines (thin, dashed); null keeps --border
+    //   xTickStep  one x tick every this many units (e.g. 1 s), no skipping
+    //   yTickSpace minimum px between y ticks (uPlot's default is 30); smaller = denser
+    grid = true,
+    yZeroLine = false,
+    zeroLineColor = null,
+    xTickStep = null,
+    yTickSpace = null,
+    // Long-time x axis (seconds): tick steps chosen from TIME_INCRS and labelled with their
+    // unit, seconds up to 120 s steps and minutes from 5-minute steps (Tony, 2026-11-16).
+    // False keeps uPlot's plain numeric ticks: every existing plot passes nothing.
+    timeTicks = false,
     // EDIT mode (challenge tabs): click empty space to ADD a spike, shift-click the
     // nearest to REMOVE it, drag one to MOVE it. Emits data-time (snapped to
     // editSnapDt when given). Disables zoom while on. Off by default — every existing
@@ -126,6 +148,31 @@
     if (!fill) return height;
     const h = wrap?.clientHeight || 0;
     return h > 1 ? h : height;
+  }
+
+  // Tick steps for timeTicks, in seconds: fine steps when zoomed in, then 10/20/30/60/120 s,
+  // then whole minutes.
+  const TIME_INCRS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 1200, 1800, 3600, 7200];
+  function timeAxis() {
+    if (!timeTicks) return {};
+    const trim = (v) => String(+v.toFixed(3));
+    return {
+      incrs: TIME_INCRS,
+      space: 70,
+      values: (u, splits, axisIdx, space, incr) =>
+        incr >= 300 ? splits.map((v) => `${trim(v / 60)} min`) : splits.map((v) => `${trim(v)} s`),
+    };
+  }
+
+  function axisInk() {
+    const ink = {};
+    if (axisColor) {
+      ink.stroke = resolveColor(axisColor);
+      ink.ticks = { stroke: resolveColor(gridColor ?? axisColor) };
+    }
+    if (gridColor) ink.grid = { stroke: resolveColor(gridColor) };
+    if (!grid) ink.grid = { show: false };
+    return ink;
   }
 
   function makeOpts(width, h) {
@@ -167,11 +214,28 @@
         if (cx < u.bbox.left || cx > u.bbox.left + u.bbox.width) return;
         const { ctx } = u;
         ctx.save();
-        ctx.strokeStyle = resolveColor('var(--border)');
+        ctx.strokeStyle = resolveColor(zeroLineColor ?? 'var(--border)');
+        ctx.lineWidth = 1;
         ctx.setLineDash([3, 3]);
         ctx.beginPath();
         ctx.moveTo(cx, u.bbox.top);
         ctx.lineTo(cx, u.bbox.top + u.bbox.height);
+        ctx.stroke();
+        ctx.restore();
+      });
+    }
+    if (yZeroLine) {
+      drawClear.push((u) => {
+        const cy = u.valToPos(0, 'y', true);
+        if (cy < u.bbox.top || cy > u.bbox.top + u.bbox.height) return;
+        const { ctx } = u;
+        ctx.save();
+        ctx.strokeStyle = resolveColor(zeroLineColor ?? 'var(--border)');
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(u.bbox.left, cy);
+        ctx.lineTo(u.bbox.left + u.bbox.width, cy);
         ctx.stroke();
         ctx.restore();
       });
@@ -282,8 +346,10 @@
       ...(padRight != null ? { padding: [null, padRight, null, null] } : {}),
       hooks,
       axes: [
-        { show: showXAxis, label: xLabel || undefined },
+        { show: showXAxis, label: xLabel || undefined, ...axisInk(), ...timeAxis(), ...(xTickStep ? { incrs: [xTickStep], space: 1 } : {}) },
         {
+          ...axisInk(),
+          ...(yTickSpace != null ? { space: yTickSpace } : {}),
           ...(yAxisSize != null ? { size: yAxisSize } : {}),
           ...(yLabel ? { label: yLabel, labelSize: 22, labelFont: '12px ' + getComputedStyle(document.documentElement).getPropertyValue('--sans') } : {}),
         },

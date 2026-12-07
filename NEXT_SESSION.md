@@ -11,6 +11,35 @@
 > [`docs/archive/NEXT_SESSION-history-2026-07-08.md`](docs/archive/NEXT_SESSION-history-2026-07-08.md)
 > — useful background, **not** current state.
 
+## Kernel and STA review (2026-12-01, branch `lab-exclusions`, pushed, not merged)
+
+Both LAB pages now open on the producer dF/F0 only. Resume from the handoff, which holds the
+results and the open decisions and stays out of this public repo:
+`<Dropbox>/darkroom/colonel_kernel/HANDOFF_kernel_apv_cnqx_gz_20261201.txt`.
+Next: Tony picks the example cell and confirms the zeroing window for the figure; then the
+caption and the murderboard (re-vendor first: the copy here is stale).
+
+## Lab-only raw-fluorescence page (2026-11-16, branch `claude/kernel-viewer-fluorescence-a68sg6`, not merged)
+
+**Taking this over? Read [`docs/handoff-lab-page-2026-11-16.md`](docs/handoff-lab-page-2026-11-16.md) first.**
+
+A dev-server-only page, `#lab`, that recovers a kernel from each extraction of one ROI's raw
+fluorescence and draws them on one lag axis ([ADR-0053](docs/adr/0053-lab-only-raw-fluorescence-page.md)).
+`npm run lab-fixture` writes a simulated recording into `exports/`; `npm run dev`, then open
+`/#lab`. `npm run test:lab` (61) covers the reader, the ported extraction steps and the
+comparison.
+
+- **Real files exist** (2026-11-16): four slices in `<data>/rawF_kernel_test/`, written by
+  interface2 `main`. All read; the F0 port matches MATLAB on every ROI of three of them.
+- **Exclusions are bridged before F0** (fixed 2026-11-16): before that, `_452`'s blank
+  frames pinned F0 and its kernels came out about ten times too large. See the handoff's
+  update.
+- **Review verdicts** (accept, reject, unsure, with a note) append to `kernel_review.tsv` in
+  the recordings folder and are read back after each write. **Not built:** a
+  multi-recording summary.
+- **Not reviewed:** the ADR and the contract are drafts. The murderboard freshness gate
+  could not reach upstream from the session that wrote them, so no review was run.
+
 ## Where things stand
 
 All four tabs are built and live. Since the last handoff update (2026-07-08):

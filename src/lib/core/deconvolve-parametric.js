@@ -179,18 +179,23 @@ function solve3(A, b) {
  * @param {{tauRise:number,tauDecay:number,amp:number}} [opts.init]  initial θ
  * @param {number} [opts.fitLength]  fit over trace[0..fitLength); default trace.length
  * @param {number} [opts.maxIter]  LM iteration cap (default 200)
+ * @param {ArrayLike<number>} [opts.mask]  length ≥ fitLength; 1 = the frame is data, 0 = leave
+ *   it out of the fit and of R². Every spike stays in the model (contract v3, masked recovery).
  * @returns {{ samples:Float64Array, zeroIndex:number, dt:number, times:Float64Array,
  *   fit:{ theta:{tauRise:number,tauDecay:number,amp:number}, peakLagS:number,
  *   converged:boolean, iterations:number, sse:number, r2:number } }}
  */
 export function recoverKernelParametric(trace, spikeDensity, opts) {
-  const { windowSamples: ws, dt, init, fitLength, maxIter = 200 } = opts;
+  const { windowSamples: ws, dt, init, fitLength, maxIter = 200, mask = null } = opts;
   if (!(ws > 0)) throw new Error('recoverKernelParametric: windowSamples must be > 0');
   if (!(dt > 0)) throw new Error('recoverKernelParametric: dt must be > 0');
   if (spikeDensity.length !== trace.length) {
     throw new Error('recoverKernelParametric: trace / spikeDensity length mismatch');
   }
   const M = fitLength != null ? fitLength : trace.length;
+  // Per-frame weight: 1 where the frame is data, 0 where the mask leaves it out.
+  const wt = new Float64Array(M).fill(1);
+  if (mask) for (let i = 0; i < M; i++) wt[i] = mask[i] ? 1 : 0;
 
   // Initial θ: a plausible calcium transient (τ_rise ~0.1 s, τ_decay ~1.0 s, ADR-0021),
   // with amp seeded by a linear least-squares solve against the init shape so the very
@@ -200,7 +205,7 @@ export function recoverKernelParametric(trace, spikeDensity, opts) {
     const shape = doubleExpCausal({ ...theta0, amp: 1 }, ws, dt);
     const basis = forwardConvolveCausal(spikeDensity, shape, M);
     let num = 0, den = 0;
-    for (let i = 0; i < M; i++) { num += basis[i] * trace[i]; den += basis[i] * basis[i]; }
+    for (let i = 0; i < M; i++) { if (!wt[i]) continue; num += basis[i] * trace[i]; den += basis[i] * basis[i]; }
     theta0 = { ...theta0, amp: den > 0 ? num / den : 1 };
   }
 
@@ -210,7 +215,7 @@ export function recoverKernelParametric(trace, spikeDensity, opts) {
   };
   const sseOf = (pred) => {
     let s = 0;
-    for (let i = 0; i < M; i++) { const r = trace[i] - pred[i]; s += r * r; }
+    for (let i = 0; i < M; i++) { if (!wt[i]) continue; const r = trace[i] - pred[i]; s += r * r; }
     return s;
   };
 
@@ -230,7 +235,7 @@ export function recoverKernelParametric(trace, spikeDensity, opts) {
       const xp = x.slice(); xp[p] += h;
       const predP = model(xp);
       const col = Jm[p];
-      for (let i = 0; i < M; i++) col[i] = (predP[i] - pred[i]) / h;
+      for (let i = 0; i < M; i++) col[i] = (wt[i] * (predP[i] - pred[i])) / h;
     }
     // Normal-equation pieces: H = JmᵀJm, g = Jmᵀ r.
     const H = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
@@ -244,7 +249,7 @@ export function recoverKernelParametric(trace, spikeDensity, opts) {
         H[a][b] = s; H[b][a] = s;
       }
       let gs = 0;
-      for (let i = 0; i < M; i++) gs += Ja[i] * (trace[i] - pred[i]);
+      for (let i = 0; i < M; i++) if (wt[i]) gs += Ja[i] * (trace[i] - pred[i]);
       g[a] = gs;
     }
 
@@ -300,10 +305,11 @@ export function recoverKernelParametric(trace, spikeDensity, opts) {
   // the optimizer's (±ws-support) objective; only this reported reconstruction extends the
   // tail. The asymmetry is deliberate and parametric-only (the kernel is analytic).
   const reconFull = reconstructParametric(spikeDensity, theta, dt, M, ws);
-  let ssRes = 0, ssTot = 0, mean = 0;
-  for (let i = 0; i < M; i++) mean += trace[i];
-  mean /= M;
+  let ssRes = 0, ssTot = 0, mean = 0, nObs = 0;
+  for (let i = 0; i < M; i++) if (wt[i]) { mean += trace[i]; nObs++; }
+  mean /= Math.max(1, nObs);
   for (let i = 0; i < M; i++) {
+    if (!wt[i]) continue;
     const r = trace[i] - reconFull[i]; ssRes += r * r;
     const d = trace[i] - mean; ssTot += d * d;
   }

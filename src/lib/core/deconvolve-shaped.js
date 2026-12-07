@@ -146,6 +146,7 @@ export function recoverKernelShaped(trace, spikeDensity, opts) {
     lambdaFlat = SHAPED_DIALS.lambdaFlat,
     lambdaAcausal = SHAPED_DIALS.lambdaAcausal,
     driftDegree = DRIFT_BASIS_DEGREE,
+    mask = null,
   } = opts;
   if (!(ws > 0)) throw new Error('recoverKernelShaped: windowSamples must be > 0');
   if (!(dt > 0)) throw new Error('recoverKernelShaped: dt must be > 0');
@@ -155,6 +156,11 @@ export function recoverKernelShaped(trace, spikeDensity, opts) {
   }
   const n = fitLength != null ? fitLength : N;
   const L = 2 * ws + 1;
+  // Per-row weight: 0 where `mask` (length ≥ n, 1 = data) leaves a frame out of the fit and
+  // of R²; every spike stays in the model (contract v3, masked recovery). Rows past the mask
+  // (the zero-padding) keep weight 1, as before.
+  const wt = new Float64Array(N).fill(1);
+  if (mask) for (let i = 0; i < Math.min(mask.length, N); i++) wt[i] = mask[i] ? 1 : 0;
 
   // Kernel design columns: circular conv is linear in the taps, and column m is the
   // spike density circularly shifted by pos[m] (lag m−ws; negative lags wrap, retaining
@@ -176,7 +182,7 @@ export function recoverKernelShaped(trace, spikeDensity, opts) {
 
   const dot = (a, b) => {
     let r = 0;
-    for (let i = 0; i < N; i++) r += a[i] * b[i];
+    for (let i = 0; i < N; i++) if (wt[i]) r += a[i] * b[i];
     return r;
   };
 
@@ -225,11 +231,13 @@ export function recoverKernelShaped(trace, spikeDensity, opts) {
 
   // predicted = density ⊛ k + drift, scored over the real region [0, n).
   let mean = 0;
-  for (let i = 0; i < n; i++) mean += trace[i];
-  mean /= Math.max(1, n);
+  let nObs = 0;
+  for (let i = 0; i < n; i++) if (wt[i]) { mean += trace[i]; nObs++; }
+  mean /= Math.max(1, nObs);
   let ssRes = 0;
   let ssTot = 0;
   for (let i = 0; i < n; i++) {
+    if (!wt[i]) continue;
     let pred = drift[i];
     for (let m = 0; m < L; m++) pred += x[m] * kCols[m][i];
     const res = trace[i] - pred;
