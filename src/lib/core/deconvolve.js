@@ -137,131 +137,125 @@ export function maskLeavesOut(mask) {
 }
 
 /**
- * MASKED deconvolution: the same regularized least-squares problem as
- * `deconvolveCircular`, with the frames the mask leaves out removed from the comparison
- * between trace and model. Every spike stays in the model, so a spike inside or beside a
- * stretch with no data still explains the calcium it leaves in the frames that do count, and
- * the missing frames are never treated as an observed value (Tony, 2026-12-06; contract v3).
+ * MASKED free-vector recovery on FINITE SUPPORT: the kernel is the 2·ws+1 taps from −ws to
+ * +ws and nothing else, fitted to the frames the mask keeps. Every spike stays in the model,
+ * so a spike inside or beside a stretch with no data still explains the calcium it leaves in
+ * the frames that do count, and the missing frames are never treated as an observed value
+ * (Tony, 2026-12-06; contract v3).
  *
- *   minimize  ‖ m ⊙ (s ⊛ h − y) ‖² + λ‖L h‖² + 1e-12‖h‖²
+ *   minimize  ‖ m ⊙ (s ⊛ h − y) ‖² + λ‖D₂ h‖² + 1e-12‖h‖²,   h zero outside ±ws
  *
- * With m all ones this is exactly the problem `deconvolveCircular` solves in closed form. With
- * frames left out it is no longer diagonal in frequency, so it is solved by preconditioned
- * conjugate gradients on the normal equations, every operator applied by FFT, preconditioned by
- * that closed-form inverse. With nothing left out the preconditioner is the exact inverse and the
- * first iterate is the closed-form answer.
+ * D₂ is the second difference on the taps, the same Laplacian `deconvolveCircular` applies to
+ * the whole latent. Why finite support: the unmasked free-vector solves for a latent as long as
+ * the trace (N unknowns). Masking frames out of that problem leaves it ill-posed — the latent
+ * simply absorbs the missing frames — so the masked full-latent answer is not the free-vector
+ * answer with fewer data. Restricting the unknowns to the window keeps the masked problem
+ * well-posed. It is a different estimator from Tab 2's free-vector: it cannot put signal
+ * beyond ±ws, so on heavy firers what lies beyond piles up at the +ws edge.
+ *
+ * The 101×101 (at 10 Hz, ±5 s) Gram matrix is built once from the spike autocorrelation (by
+ * FFT), minus the rows the mask leaves out; each λ then costs one small solve. Returns a
+ * function of λ so a λ sweep reuses the Gram.
  *
  * @param {ArrayLike<number>} trace length N; values at left-out frames are ignored
  * @param {ArrayLike<number>} spikeDensity length N
- * @param {number} lambda ≥ 0
+ * @param {number} ws half-window in samples
  * @param {ArrayLike<number>} mask length N; 1 = the frame is data, 0 = leave it out
- * @param {{ tol?: number, maxIter?: number }} [opts]
- * @returns {{ latent: Float64Array, iterations: number, converged: boolean, relResidual: number }}
+ * @returns {(lambda: number) => Float64Array} the taps, index ws = zero lag
  */
-export function deconvolveMasked(trace, spikeDensity, lambda, mask, { tol = 1e-10, maxIter = 1000 } = {}) {
+export function finiteSupportMasked(trace, spikeDensity, ws, mask) {
   const N = trace.length;
-  if (spikeDensity.length !== N || mask.length !== N) throw new Error('deconvolveMasked: length mismatch');
-  if ((N & (N - 1)) !== 0) throw new Error('deconvolveMasked: length must be a power of two');
+  if (spikeDensity.length !== N || mask.length !== N) throw new Error('finiteSupportMasked: length mismatch');
+  if ((N & (N - 1)) !== 0) throw new Error('finiteSupportMasked: length must be a power of two');
+  const L = 2 * ws + 1;
+  if (L > N) throw new Error('finiteSupportMasked: window longer than the trace');
   const fft = new FFT(N);
   const S = forwardFFT(fft, spikeDensity);
-  const reg = new Float64Array(N); // λ|Lap|² + 1e-12, per bin
-  const den = new Float64Array(N); // |S|² + reg: the unmasked operator, diagonal in frequency
+  const P = fft.createComplexArray();
+  for (let k = 0; k < N; k++) P[2 * k] = S[2 * k] ** 2 + S[2 * k + 1] ** 2;
+  const ac = inverseFFTReal(fft, P); // spike autocorrelation, circular
+  const ym = new Float64Array(N);
+  for (let i = 0; i < N; i++) ym[i] = mask[i] ? trace[i] : 0;
+  const Y = forwardFFT(fft, ym);
+  const C = fft.createComplexArray();
   for (let k = 0; k < N; k++) {
-    const c = Math.cos((2 * Math.PI * k) / N);
-    reg[k] = lambda * (2 - 2 * c) ** 2 + 1e-12;
-    den[k] = S[2 * k] ** 2 + S[2 * k + 1] ** 2 + reg[k];
+    const sr = S[2 * k], si = S[2 * k + 1], yr = Y[2 * k], yi = Y[2 * k + 1];
+    C[2 * k] = sr * yr + si * yi;
+    C[2 * k + 1] = sr * yi - si * yr;
   }
-  const m = Float64Array.from(mask, (v) => (v ? 1 : 0));
-
-  // Sᵀ(m ⊙ r) for a real r given in time, returned in frequency.
-  const corrMasked = (r) => {
-    const x = new Float64Array(N);
-    for (let i = 0; i < N; i++) x[i] = m[i] ? r[i] : 0;
-    const R = forwardFFT(fft, x);
-    const out = fft.createComplexArray();
-    for (let k = 0; k < N; k++) {
-      const sr = S[2 * k], si = S[2 * k + 1];
-      out[2 * k] = sr * R[2 * k] + si * R[2 * k + 1];
-      out[2 * k + 1] = sr * R[2 * k + 1] - si * R[2 * k];
-    }
-    return out;
-  };
-  // A h = Sᵀ m S h + reg h.
-  const applyA = (h) => {
-    const H = forwardFFT(fft, h);
-    const SH = fft.createComplexArray();
-    for (let k = 0; k < N; k++) {
-      const sr = S[2 * k], si = S[2 * k + 1];
-      SH[2 * k] = sr * H[2 * k] - si * H[2 * k + 1];
-      SH[2 * k + 1] = sr * H[2 * k + 1] + si * H[2 * k];
-    }
-    const out = corrMasked(inverseFFTReal(fft, SH));
-    for (let k = 0; k < N; k++) {
-      out[2 * k] += reg[k] * H[2 * k];
-      out[2 * k + 1] += reg[k] * H[2 * k + 1];
-    }
-    return inverseFFTReal(fft, out);
-  };
-  const precond = (r) => {
-    const R = forwardFFT(fft, r);
-    for (let k = 0; k < N; k++) {
-      R[2 * k] /= den[k];
-      R[2 * k + 1] /= den[k];
-    }
-    return inverseFFTReal(fft, R);
-  };
-  const dot = (a, b) => {
-    let s = 0;
-    for (let i = 0; i < N; i++) s += a[i] * b[i];
-    return s;
-  };
-
-  const b = inverseFFTReal(fft, corrMasked(trace));
-  const bNorm = Math.sqrt(dot(b, b));
-  if (!(bNorm > 0)) return { latent: new Float64Array(N), iterations: 0, converged: true, relResidual: 0 };
-
-  const x = precond(b);
-  const Ax = applyA(x);
-  const r = new Float64Array(N);
-  for (let i = 0; i < N; i++) r[i] = b[i] - Ax[i];
-  let z = precond(r);
-  const p = Float64Array.from(z);
-  let rz = dot(r, z);
-  let rel = Math.sqrt(dot(r, r)) / bNorm;
-  let it = 0;
-  while (rel > tol && it < maxIter) {
-    const Ap = applyA(p);
-    const alpha = rz / dot(p, Ap);
-    for (let i = 0; i < N; i++) {
-      x[i] += alpha * p[i];
-      r[i] -= alpha * Ap[i];
-    }
-    it++;
-    rel = Math.sqrt(dot(r, r)) / bNorm;
-    if (rel <= tol) break;
-    z = precond(r);
-    const rzNew = dot(r, z);
-    const beta = rzNew / rz;
-    rz = rzNew;
-    for (let i = 0; i < N; i++) p[i] = z[i] + beta * p[i];
+  const xc = inverseFFTReal(fft, C); // Sᵀ(m ⊙ y), circular
+  const w = (i) => ((i % N) + N) % N;
+  const G = Array.from({ length: L }, () => new Float64Array(L));
+  const rhs = new Float64Array(L);
+  for (let a = 0; a < L; a++) {
+    rhs[a] = xc[w(a - ws)];
+    for (let b = 0; b < L; b++) G[a][b] = ac[w(a - b)];
   }
-  return { latent: x, iterations: it, converged: rel <= tol, relResidual: rel };
+  // Take out the rows the mask leaves out: row i of the convolution matrix is s[i − lag].
+  const row = new Float64Array(L);
+  for (let i = 0; i < N; i++) {
+    if (mask[i]) continue;
+    let any = false;
+    for (let a = 0; a < L; a++) {
+      row[a] = spikeDensity[w(i - (a - ws))];
+      if (row[a]) any = true;
+    }
+    if (!any) continue;
+    for (let a = 0; a < L; a++) {
+      if (!row[a]) continue;
+      for (let b = 0; b < L; b++) G[a][b] -= row[a] * row[b];
+    }
+  }
+  return (lambda) => {
+    const A = G.map((r, i) => {
+      const o = new Float64Array(L + 1);
+      o.set(r);
+      o[L] = rhs[i];
+      return o;
+    });
+    for (let r = 0; r + 2 < L; r++) {
+      const idx = [r, r + 1, r + 2];
+      const d = [1, -2, 1];
+      for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) A[idx[a]][idx[b]] += lambda * d[a] * d[b];
+    }
+    for (let a = 0; a < L; a++) A[a][a] += 1e-12;
+    // Gaussian elimination with partial pivoting (L is ~100).
+    for (let c = 0; c < L; c++) {
+      let p = c;
+      for (let r = c + 1; r < L; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+      [A[c], A[p]] = [A[p], A[c]];
+      for (let r = c + 1; r < L; r++) {
+        const f = A[r][c] / A[c][c];
+        if (!f) continue;
+        for (let q = c; q <= L; q++) A[r][q] -= f * A[c][q];
+      }
+    }
+    const x = new Float64Array(L);
+    for (let r = L - 1; r >= 0; r--) {
+      let s = A[r][L];
+      for (let q = r + 1; q < L; q++) s -= A[r][q] * x[q];
+      x[r] = s / A[r][r];
+    }
+    return x;
+  };
 }
 
 /**
  * Full recovery: trace + spike density → symmetric recovered kernel.
- * With a `mask` that leaves frames out, the masked problem is solved instead
- * (`deconvolveMasked`) and the result carries `solver`; without one, or with a mask that
- * leaves nothing out, the closed form runs exactly as before.
+ * With a `mask` that leaves frames out, the finite-support masked problem is solved instead
+ * (`finiteSupportMasked`) and the result carries `finiteSupport: true`; without one, or with a
+ * mask that leaves nothing out, the closed form runs exactly as before.
  * @param {ArrayLike<number>} trace length N (power of two)
  * @param {ArrayLike<number>} spikeDensity length N
  * @param {{ windowSamples: number, dt: number, lambda?: number, mask?: ArrayLike<number> }} opts
- * @returns {{ samples: Float64Array, zeroIndex: number, dt: number, times: Float64Array, solver?: object }}
+ * @returns {{ samples: Float64Array, zeroIndex: number, dt: number, times: Float64Array, finiteSupport?: boolean }}
  */
 export function recoverKernel(trace, spikeDensity, { windowSamples, dt, lambda = 0, mask = null }) {
   if (maskLeavesOut(mask)) {
-    const { latent, ...solver } = deconvolveMasked(trace, spikeDensity, lambda, mask);
-    return { ...extractSymmetric(latent, windowSamples, dt), solver };
+    const samples = finiteSupportMasked(trace, spikeDensity, windowSamples, mask)(lambda);
+    const times = new Float64Array(samples.length);
+    for (let j = -windowSamples; j <= windowSamples; j++) times[windowSamples + j] = j * dt;
+    return { samples, zeroIndex: windowSamples, dt, times, finiteSupport: true };
   }
   const latent = deconvolveCircular(trace, spikeDensity, lambda);
   return extractSymmetric(latent, windowSamples, dt);

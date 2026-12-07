@@ -73,6 +73,10 @@
   let method = $state('fv');
   let unitPeak = $state(false);
   let lambda = $state(0.002);
+  // The free-vector when frames are masked (region-recovery FV_MODES). All three kept for now
+  // (Tony, 2026-12-06); finite support first, as the only one that both draws and is well-posed.
+  let fvMode = $state('finite');
+  const FV_MODE_LABELS = { finite: 'finite support (±5 s)', hide: 'hide it', 'fft-flagged': 'keep it, flagged (zeros)' };
   let pensubK = $state(PENSUB_K);
   let hidden = $state({});
   let plotHeight = $state(180);
@@ -137,13 +141,13 @@
   // Recompute every loaded row, one at a time off the main click, whenever an input changes.
   $effect(() => {
     const wanted = rows.filter((r) => r.loaded && !r.loadError).map((r) => ({ name: r.name, roiIndex: r.roiIndex }));
-    const args = { lambda: Number(lambda), pensubK: Number(pensubK) };
+    const args = { lambda: Number(lambda), pensubK: Number(pensubK), fvMode };
     const wn = windowName;
     if (!(args.lambda >= 0) || !Number.isFinite(args.pensubK)) return;
     let cancelled = false;
     const out = {};
     let k = 0;
-    const keyOf = (name, roiIndex) => JSON.stringify([name, roiIndex, wn, args.lambda, args.pensubK]);
+    const keyOf = (name, roiIndex) => JSON.stringify([name, roiIndex, wn, args.lambda, args.pensubK, args.fvMode]);
     let id;
     const next = () => {
       if (cancelled) return;
@@ -178,7 +182,8 @@
     };
   });
 
-  const scale = (ys) => (unitPeak ? normalizeUnitPeak(ys) : Array.from(ys));
+  // NaN (a hidden free-vector) becomes null, which the plot draws as nothing.
+  const scale = (ys) => (unitPeak ? normalizeUnitPeak(ys) : Array.from(ys, (v) => (Number.isFinite(v) ? v : null)));
   const shownOf = (res) => {
     const all = res?.result ? res.result.variants.filter((v) => v.analyzable) : [];
     const has = all.some((v) => v.id === PRIMARY);
@@ -310,6 +315,9 @@
       <select bind:value={method}>{#each METHODS as m (m.id)}<option value={m.id}>{m.label}</option>{/each}</select>
     </label>
     <label>λ <input type="number" min="0" step="0.001" bind:value={lambda} /></label>
+    <label title="What the free-vector does where frames are masked (blanks, onset-only windows, loose-patch gaps ±5 s). Unmasked windows are unaffected.">free-vector when masked
+      <select bind:value={fvMode}>{#each Object.entries(FV_MODE_LABELS) as [id, label] (id)}<option value={id}>{label}</option>{/each}</select>
+    </label>
     <label>k <input type="number" step="0.05" bind:value={pensubK} /></label>
     <label>row height <input type="range" min="110" max="360" step="10" bind:value={plotHeight} /></label>
     <label title="Blank both for automatic: the range of everything drawn">amplitude axis
@@ -376,7 +384,7 @@
           <span class="verdict">verdict: {vd ? `${vd.verdict}${vd.stale ? ' (stale)' : ''}` : 'none'}</span>
           <span>{res.window.name} {fmt(rr.window.startS, 0)}–{fmt(rr.window.endS, 0)} s</span>
           <span class="num">{rr.spikeTimes.length} spikes</span>
-          <span class="num">{rr.masked.nFrames ? `${rr.masked.nFrames} frames masked` : ''}</span>
+          <span class="num" title={rr.masked.nFrames && method === 'fv' ? `free-vector: ${FV_MODE_LABELS[fvMode]}` : ''}>{rr.masked.nFrames ? `${rr.masked.nFrames} frames masked` : ''}{#if rr.masked.nFrames && method === 'fv' && fvMode !== 'finite'}<span class="err">{fvMode === 'hide' ? ' · free-vector hidden' : ' · free-vector flagged: masked frames fitted as 0'}</span>{/if}</span>
           <span class="num">{a ? `STA events ${a.nAccepted} of ${a.nEvents}` : ''}</span>
           <span class="extra">
             <button class="fold" class:on={focusRow === r.name} title="Show only this recording; press again to show all" onclick={() => (focusRow = focusRow === r.name ? '' : r.name)}>focus</button>
@@ -432,9 +440,9 @@
         {/if}
       </div>
       {#if fitOpen === r.name && res?.result}
-        {#key `${r.name}-${r.roiIndex}-${windowName}-${lambda}-${pensubK}`}
+        {#key `${r.name}-${r.roiIndex}-${windowName}-${lambda}-${pensubK}-${fvMode}`}
           <KernelFit sliceId={r.sliceId} variants={res.result.variants.filter((v) => v.analyzable)} selected={shownOf(res).map((v) => v.id)}
-            recoverCentered={() => analyzeVariants(recs.get(r.name), { roiIndex: r.roiIndex, startS: res.window.startS, endS: res.window.endS, lambda: Number(lambda), pensubK: Number(pensubK), centerTrace: true }).variants.filter((v) => v.analyzable)}
+            recoverCentered={() => analyzeVariants(recs.get(r.name), { roiIndex: r.roiIndex, startS: res.window.startS, endS: res.window.endS, lambda: Number(lambda), pensubK: Number(pensubK), fvMode, centerTrace: true }).variants.filter((v) => v.analyzable)}
             initialMethod={method} colors={COLORS} shortNames={SHORT} {dark} onClose={() => (fitOpen = '')} />
         {/key}
       {/if}

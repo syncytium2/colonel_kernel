@@ -132,10 +132,12 @@ function againstTruth(kernel, truth) {
  * @param {boolean} [o.centerTrace] subtract from each trace one constant, its mean over the
  *   unmasked frames of the window, before recovery. Y-axis only: no frame, spike or lag moves.
  *   Lab-only and off by default (Tony, 2026-11-23); core/ recovery and ADR-0017 are unchanged.
+ * @param {'finite'|'hide'|'fft-flagged'} [o.fvMode] the free-vector when frames are masked
+ *   (region-recovery FV_MODES); default 'finite'.
  * @returns {object} { window, times, spikeTimes, masked, variants:[...] }
  */
 export function analyzeVariants(rec, o) {
-  const { roiIndex, startS, endS, lambda = 0.002, pensubK, centerTrace = false } = o;
+  const { roiIndex, startS, endS, lambda = 0.002, pensubK, centerTrace = false, fvMode = 'finite' } = o;
   const { i0, i1 } = windowIndices(rec.time, startS, endS);
   if (i1 - i0 < 2 * Math.round(WIN_S / rec.dt) + 2) {
     throw new Error(`window ${startS}-${endS} s holds ${i1 - i0} frames: too short for a +/-${WIN_S} s kernel`);
@@ -213,7 +215,7 @@ export function analyzeVariants(rec, o) {
   const results = variants.map((v, col) => {
     if (!view.analyzable) return { ...v, analyzable: false, reason: view.reason };
     o.onProgress?.(col, variants.length);
-    const r = recoverRegion(view, { col, lambda, win: WIN_S, stability: false, mask: nMasked ? mask : null });
+    const r = recoverRegion(view, { col, lambda, win: WIN_S, stability: false, mask: nMasked ? mask : null, fvMode });
     const tracePad = new Float64Array(N);
     const s = view.rois[col].samples;
     for (let k = 0; k < n; k++) tracePad[k] = Number.isFinite(s[k]) ? s[k] : 0;
@@ -240,7 +242,7 @@ export function analyzeVariants(rec, o) {
       },
       truth: rec.truth
         ? {
-            fv: againstTruth(r.fv.kernel, rec.truth),
+            fv: r.fv.hidden ? null : againstTruth(r.fv.kernel, rec.truth),
             shaped: againstTruth(shaped, rec.truth),
             pm: againstTruth(r.pm.kernel, rec.truth),
           }

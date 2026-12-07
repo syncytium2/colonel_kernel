@@ -9,6 +9,7 @@ import { parseLabRecording, encodeArray, roiColumn, LAB_FORMAT } from './recordi
 import { simulateRaw, simulatedLabRecording, producerBridge } from './simulate.js';
 import { analyzeVariants, analysisWindows, windowIndices, producerSpans, GAP_GUARD_S } from './compare.js';
 import { recoverRegion } from '../core/region-recovery.js';
+import { nextPow2, finiteSupportMasked, deconvolveCircular, extractSymmetric } from '../core/deconvolve.js';
 import { gridFromTimeColumn } from '../core/timebase.js';
 import { verdictLine, parseVerdicts, currentVerdict, verdictKey, isStale, VERDICT_HEADER } from './verdicts.js';
 import { riseCrossingLag, indexAtLag } from './timing.js';
@@ -279,15 +280,39 @@ const file = await simulatedLabRecording();
   grid.dt = blankRec.dt;
   grid.sampleRate = 1 / blankRec.dt;
   const old = recoverRegion({ name: 'v2', grid, spikeTimes: Float64Array.from(keep), rois: [{ samples: vm.samples }] }, { col: 0, stability: false });
-  const fvMasked = rel(vm.fv.kernel, vc.fv.kernel);
   const fvOld = rel(old.fv.kernel, vc.fv.kernel);
   const pmMasked = rel(vm.pm.kernel, vc.pm.kernel);
   const pmOld = rel(old.pm.kernel, vc.pm.kernel);
   const shMasked = rel(vm.shaped.kernel, vc.shaped.kernel);
-  ok(fvMasked < fvOld, `free-vector: masked is closer to the no-blank kernel than the v2 handling (${fvMasked.toFixed(3)} vs ${fvOld.toFixed(3)})`);
   ok(pmMasked < pmOld, `parametric: masked is closer to the no-blank kernel than the v2 handling (${pmMasked.toFixed(3)} vs ${pmOld.toFixed(3)})`);
   ok(shMasked < 0.1, `shaped: masked stays within 10% of the no-blank kernel (${shMasked.toFixed(3)})`);
-  ok(vm.fv.solver && vm.fv.solver.iterations >= 0, `free-vector reports its masked solve (${vm.fv.solver?.iterations} iterations, converged ${vm.fv.solver?.converged})`);
+
+  // The free-vector under a mask: three modes, all kept for now (Tony, 2026-12-06).
+  ok(vc.fv.mode === 'unmasked' && !vc.fv.hidden && !vc.fv.flagged, 'free-vector with nothing masked is the closed form, whatever the mode');
+  // finite (the default): a different estimator from the full-latent free-vector, so its
+  // reference is the same finite-support fit on the data with no blank.
+  ok(vm.fv.mode === 'finite' && vm.fv.kernel.samples.every(Number.isFinite), 'free-vector, finite support: the default under a mask, every tap finite');
+  const ws = vm.fv.kernel.zeroIndex;
+  const n = cA.times.length;
+  const N = nextPow2(n);
+  const pad = (a) => { const o = new Float64Array(N); for (let k = 0; k < a.length; k++) o[k] = Number.isFinite(a[k]) ? a[k] : 0; return o; };
+  const finiteClean = finiteSupportMasked(pad(vc.samples), pad(cA.spikeCounts), ws, new Float64Array(N).fill(1))(0.002);
+  const fvFinite = rel(vm.fv.kernel, { samples: finiteClean });
+  ok(fvFinite < fvOld, `free-vector, finite support: masked is closer to the no-blank finite-support kernel (${fvFinite.toFixed(3)}) than the v2 handling is to the no-blank free-vector (${fvOld.toFixed(3)})`);
+  ok(Number.isNaN(vm.fv.r2Full), 'free-vector, finite support: no full latent, so no full-latent R²');
+  // hide: nothing drawn, nothing reported.
+  const hA = analyzeVariants(blankRec, { ...opt, fvMode: 'hide' }).variants.find((v) => v.id === 'dff');
+  ok(hA.fv.hidden && hA.fv.kernel.samples.every(Number.isNaN) && Number.isNaN(hA.fv.peakLagS) && Number.isNaN(hA.fv.r2),
+    'free-vector, hide it: every tap and every number is NaN');
+  ok(hA.truth === null || hA.truth.fv === null, 'free-vector, hide it: no comparison with the truth');
+  ok(Math.abs(hA.pm.peakLagS - vm.pm.peakLagS) < 1e-12, 'free-vector, hide it: the other methods are untouched');
+  // fft-flagged: the old closed form on the zero-filled trace, and says so.
+  const fA = analyzeVariants(blankRec, { ...opt, fvMode: 'fft-flagged' }).variants.find((v) => v.id === 'dff');
+  const fftRef = extractSymmetric(deconvolveCircular(pad(vm.samples), pad(mA.spikeCounts), 0.002), ws, blankRec.dt);
+  ok(fA.fv.flagged && rel(fA.fv.kernel, fftRef) < 1e-12, 'free-vector, keep it flagged: the closed form on the zero-filled trace, marked flagged');
+  let threw = false;
+  try { analyzeVariants(blankRec, { ...opt, fvMode: 'full-latent' }); } catch { threw = true; }
+  ok(threw, 'an unknown free-vector mode is refused');
 }
 
 // ---- the review log ---------------------------------------------------------------------
