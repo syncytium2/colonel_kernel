@@ -20,6 +20,7 @@
   import { riseCrossingLag, indexAtLag } from './timing.js';
   import KernelFit from './KernelFit.svelte';
   import BusyOverlay from './BusyOverlay.svelte';
+  import { getSaved, putSaved, countSaved, clearSaved, sha256Hex, resultKey } from './resultStore.js';
 
   const scheme = typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   let dark = $state(!!scheme?.matches);
@@ -65,6 +66,17 @@
 
   // Parsed recordings are large; they live outside reactive state.
   const recs = new Map();
+  // Saved results (resultStore.js): keyed on the file's sha256 and the analysis code's hash.
+  // Without either (the hash endpoint failed), nothing is saved or reused.
+  const fileSha = new Map();
+  let codeHash = $state('');
+  let savedCount = $state(0); // results saved on this computer, all settings
+  let reusedCount = $state(0); // rows of the current view taken from saved results
+  let saveFailed = $state(false);
+  async function forgetSaved() {
+    await clearSaved();
+    savedCount = await countSaved();
+  }
   let rows = $state([]); // { name, sliceId, rois:[label], targetIndex, roiIndex, loadError }
   let dirLabel = $state('');
   let listError = $state(null);
@@ -112,6 +124,8 @@
 
   async function loadAll() {
     listError = null;
+    codeHash = await fetch('/__lab/code-hash').then((r) => (r.ok ? r.text() : ''), () => '');
+    savedCount = await countSaved();
     try {
       const j = await (await fetch('/__lab/raw-recordings')).json();
       dirLabel = j.dir;
@@ -128,7 +142,9 @@
       try {
         const r = await fetch('/__lab/raw-file?name=' + encodeURIComponent(name));
         if (!r.ok) throw new Error(await r.text());
-        const rec = await parseLabRecording(await r.text());
+        const text = await r.text();
+        fileSha.set(name, await sha256Hex(text));
+        const rec = await parseLabRecording(text);
         recs.set(name, rec);
         rows[k] = { ...rows[k], sliceId: rec.sliceId, rois: rec.rois.map((x) => x.label), targetIndex: rec.targetIndex, roiIndex: rec.targetIndex ?? 0, loaded: true };
       } catch (e) {
@@ -183,13 +199,27 @@
         return;
       }
       const rec = recs.get(name);
-      computing = `computing ${rec.sliceId}${wn === OVERLAY ? ', three regions' : ''}`;
       progress = { done: k - 1, total: wanted.length };
-      // Let the busy overlay paint BEFORE the main thread freezes in recovery: requestAnimationFrame
-      // runs just before the next paint, and a timeout set there runs after it.
-      raf = requestAnimationFrame(() => (id = setTimeout(() => step(name, roiIndex, rec, key), 0)));
+      const pkey = codeHash && fileSha.has(name) ? resultKey({ codeHash, fileSha256: fileSha.get(name), roiIndex, window: wn, ...args }) : null;
+      const compute = () => {
+        computing = `computing ${rec.sliceId}${wn === OVERLAY ? ', three regions' : ''}`;
+        // Let the busy overlay paint BEFORE the main thread freezes in recovery: requestAnimationFrame
+        // runs just before the next paint, and a timeout set there runs after it.
+        raf = requestAnimationFrame(() => (id = setTimeout(() => step(name, roiIndex, rec, key, pkey), 0)));
+      };
+      if (!pkey) return compute();
+      computing = `looking for a saved result, ${rec.sliceId}`;
+      getSaved(pkey).then((saved) => {
+        if (cancelled) return;
+        if (!saved) return compute();
+        out[name] = saved;
+        cache.set(key, saved);
+        results = { ...out };
+        reusedCount++;
+        next();
+      });
     };
-    const step = (name, roiIndex, rec, key) => {
+    const step = (name, roiIndex, rec, key, pkey) => {
       if (cancelled) return;
       try {
         if (wn === OVERLAY) {
@@ -213,8 +243,15 @@
       }
       cache.set(key, out[name]);
       results = { ...out };
+      if (pkey) {
+        putSaved(pkey, out[name]).then(async (ok) => {
+          if (!ok) saveFailed = true;
+          savedCount = await countSaved();
+        });
+      }
       next();
     };
+    reusedCount = 0;
     id = setTimeout(next, 20);
     return () => {
       cancelled = true;
@@ -411,6 +448,7 @@
   <header class="bar">
     <div class="titlerow">
       <h2>Kernel review</h2>
+      {#if reusedCount && !loading}<span class="savednote">{reusedCount} row{reusedCount === 1 ? '' : 's'} from saved results</span>{/if}
       {#if loading || computing}<span class="busy">{loading || computing}…</span><BusyOverlay text={loading || computing} done={progress?.done} total={progress?.total} />{/if}
       {#if focusRow}
         <span class="focusnote">focused on {rows.find((r) => r.name === focusRow)?.sliceId}</span>
@@ -448,6 +486,11 @@
     <label class="check" title={ZERO_HELP}><input type="checkbox" bind:checked={zeroPre} /> zero on −1 to −0.3 s</label>
     <label class="check"><input type="checkbox" bind:checked={unitPeak} /> unit peak (shape only)</label>
     {#if dirLabel}<span class="where">{dirLabel}</span>{/if}
+    <span class="saved" title="Finished results are saved in this browser on this computer and reused when the recording file, the settings and the analysis code are all unchanged. Nothing leaves the machine.">
+      {codeHash ? `${savedCount} result${savedCount === 1 ? '' : 's'} saved on this computer` : 'saving off: no code hash from the dev server'}
+      {#if saveFailed}<span class="err"> · a save failed (storage full?)</span>{/if}
+      <button class="fold" disabled={!savedCount || !!computing} onclick={forgetSaved}>clear saved</button>
+    </span>
     </div>
     {/if}
     {#if showLegend}
@@ -615,6 +658,7 @@
   .rowhead select { font: inherit; color: var(--text-h); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
   /* Verdicts should pop (Tony, 2026-11-20): red and bold. */
   .verdict { color: #c8102e; font-weight: 700; font-size: 14px; }
+  .saved, .savednote { font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
   .rname { color: var(--c); font-weight: 600; margin: 0 4px; }
   /* The vertical-offset flag: never silent (Tony, 2026-12-07). */
   .zflag { margin-left: 10px; padding: 0 6px; border: 1.5px solid #c8102e; border-radius: 4px; color: #c8102e; font-size: 11.5px; font-weight: 700; cursor: help; }

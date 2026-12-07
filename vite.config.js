@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { execSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { appendFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync, openSync, readSync, closeSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -123,6 +124,23 @@ function labRecordingsOnServe() {
       // fixed file name. A line is never changed or removed; the newest line for a kernel is
       // the verdict in force. After writing, the file is read back and the reply is what is
       // on disk, so the page shows what was saved and not what it meant to save.
+      // A hash of the analysis code (every .js under src/lib/lab and src/lib/core, plus the
+      // dependency list), read fresh on each request. The kernel review page keys its saved
+      // results on it (resultStore.js), so any change to the code that makes the numbers
+      // retires every result saved before it.
+      server.middlewares.use('/__lab/code-hash', (_req, res) => {
+        const h = createHash('sha256')
+        for (const dir of ['src/lib/lab', 'src/lib/core']) {
+          for (const f of readdirSync(path.join(here, dir)).filter((x) => x.endsWith('.js')).sort()) {
+            h.update(dir + '/' + f + '\0')
+            h.update(readFileSync(path.join(here, dir, f)))
+          }
+        }
+        h.update(JSON.stringify(JSON.parse(readFileSync(path.join(here, 'package.json'), 'utf8')).dependencies ?? {}))
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8')
+        res.end(h.digest('hex'))
+      })
+
       const rawDir = sources[1].dir
       const logPath = path.join(rawDir, VERDICT_FILE)
       const readLog = () => (existsSync(logPath) ? readFileSync(logPath, 'utf8') : '')
