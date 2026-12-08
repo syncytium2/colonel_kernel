@@ -10,6 +10,7 @@
 > copy (ADR 2026-12-02-a8d8), but everything after F0 reads a blanked window as a gap, because a
 > noiseless bridge produced spurious events just after windows ended. `dff_production` and
 > `production` are now required, and `provenance.export_run` names the producer's run.
+> **Added within version 3 (2026-12-08, Tony):** the optional `provenance.db4`; the version stays 3.
 >
 > **History.** Version 1 (2026-11-16) shipped raw traces plus an `exclusions` list and left the
 > cleaning to this page. Version 2 (2026-11-17) moved all cleaning to the producer (interface2
@@ -102,6 +103,7 @@ Tony and the producer (see "Open points").
 | `cleaning` | yes | The producer's manifest of what it applied: a record, not instructions. A list, written even when empty (`[]`). Each entry: `method` (`"blank"`, `"onset-only"` or `"roi-dropped"`), `rois` (`"ALL"` or a list of labels, e.g. `["roi1","roi2"]`), `reason`, `rule`, `called_by`; and for `blank` and `onset-only` also `start_s`, `end_s`, `first_frame`, `last_frame` (1-based, inclusive). **`blank`:** those frames are NaN in every trace for the ROIs named. **`onset-only`:** the trace is untouched; the producer's detection ignores event onsets inside the span (Tony's r4 list, e.g. 423 229.8-233.7 s, 452 80-83 s). **`roi-dropped`:** `rois` names the dropped ROIs and the four span fields are `null`. `linear-bridge` is a version-2 method and is refused. A `rois` label the file does not have (other than a dropped one) is refused, and so are a `blank` whose frames are not all NaN, and NaN outside every `blank`. |
 | `exclusions` | never | The version-1 field. A file carrying it is refused, so nothing is ever cleaned twice. |
 | `provenance` | yes | `tool`, the producer's `commit`, `created` (UTC), the archive variant read, `export_run` (the producer's run name, e.g. `"export-r4"`), and `dff_production` (a sentence saying how it was computed, with which code). |
+| `provenance.db4` | no | Added 2026-12-08 (Tony): optional in version 3, written from interface2's next export on (r5 and earlier files lack it and are not re-exported). `{path, sha256, mtime}`: the db4 file on disk at export time. `path` is the path the producer read (string); `sha256` is lowercase hex of the **whole file's bytes**; `mtime` is the file's modification time, ISO 8601 local time with offset (e.g. `"2026-12-08T10:15:00-05:00"`). **Provenance only, not a staleness check:** db4 may gain columns without any cell this export used changing, which changes the whole-file hash, so a reader never compares it with the current db4. A reader copies it into its outputs. There is no `tables_revision` field: the producer does not read cerebro's `data/tables`; if it starts to, that field arrives in jsMLspike's shape (`revision_present`, `read_by_export`). |
 | `truth` | never from a producer | Simulated files only: the planted kernel. |
 
 **Array object:** `{"dtype": "float32" | "float64", "shape": [..], "b64": "...", "sha256": "..."}`.
