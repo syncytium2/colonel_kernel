@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { execSync } from 'node:child_process'
-import { appendFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync, openSync, readSync, closeSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { VERDICT_FILE, VERDICT_HEADER, verdictLine } from './src/lib/lab/verdicts.js'
@@ -159,8 +159,22 @@ function labRecordingsOnServe() {
       for (const src of sources) {
         server.middlewares.use(src.list, (_req, res) => {
           const files = list(src)
+          // The cohort text of each recording, from the head of the file, so the picker can group them.
+          const cohorts = {}
+          if (src.re === LAB_RAW_RE) {
+            for (const f of files ?? []) {
+              const fd = openSync(path.join(src.dir, f), 'r')
+              try {
+                const buf = Buffer.alloc(2048)
+                const n = readSync(fd, buf, 0, buf.length, 0)
+                cohorts[f] = /"cohort":"([^"]*)"/.exec(buf.toString('utf8', 0, n))?.[1] ?? ''
+              } finally {
+                closeSync(fd)
+              }
+            }
+          }
           res.setHeader('Content-Type', 'application/json')
-          res.end(JSON.stringify({ dir: src.label, files: files ?? [], missing: files === null }))
+          res.end(JSON.stringify({ dir: src.label, files: files ?? [], missing: files === null, cohorts }))
         })
 
         server.middlewares.use(src.file, (req, res) => {

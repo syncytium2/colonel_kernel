@@ -23,7 +23,7 @@ FOUND=0
 for marker in 'LabPicker' '__lab/recordings' '__lab/file' 'lab-recordings-on-serve' \
               'LabExtraction' '__lab/raw-recordings' '__lab/raw-file' 'colonel-lab-recording' \
               'F0 held constant' '__lab/raw-verdicts' 'kernel_review.tsv' \
-              'LabReview' 'every recording, one scale'; do
+              'LabReview' 'every recording, one scale' 'KernelFit' 'clean and fit'; do
   if grep -rqF "$marker" dist/; then
     echo "  LEAKED: '$marker' is present in dist/" >&2
     grep -rlF "$marker" dist/ | sed 's/^/    /' >&2

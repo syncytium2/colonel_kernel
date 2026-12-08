@@ -18,6 +18,7 @@
   import { VARIANT_COLORS_LIGHT, VARIANT_COLORS_DARK, METHODS, kernelFor } from './colors.js';
   import { parseVerdicts, currentVerdict, verdictKey, isStale } from './verdicts.js';
   import { riseCrossingLag, indexAtLag } from './timing.js';
+  import KernelFit from './KernelFit.svelte';
 
   const scheme = typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   let dark = $state(!!scheme?.matches);
@@ -28,7 +29,11 @@
     return () => scheme.removeEventListener('change', on);
   });
   const COLORS = $derived(dark ? VARIANT_COLORS_DARK : VARIANT_COLORS_LIGHT);
-  const VARIANT_IDS = Object.keys(VARIANT_COLORS_LIGHT);
+  // The producer's dF/F0 is the primary source (Tony, 2026-12-01): listed first, drawn last (on top),
+  // and alone in setting the amplitude range. While it is shown the others are thin, faint ghosts.
+  const PRIMARY = 'file-dff';
+  const primaryFirst = (a, b) => (b === PRIMARY) - (a === PRIMARY);
+  const VARIANT_IDS = Object.keys(VARIANT_COLORS_LIGHT).sort(primaryFirst);
   // Lag axis shown (Tony, 2026-11-20: "reset the x-axis -2s to 5 sec. one tick every sec").
   // Kernels are still recovered over ±5 s; only the view and the amplitude scale use this.
   const LAG_RANGE = [-2, 5];
@@ -46,6 +51,16 @@
   const T50_HELP = 'lag where the curve last crosses half its peak height (from zero) on the way up to the peak; — when it never falls below half inside the window';
   let showSettings = $state(true);
   let showLegend = $state(true);
+  let fitOpen = $state(''); // file name of the row whose clean-and-fit panel is open
+  let focusRow = $state(''); // file name of the one recording shown; '' = all (Tony, 2026-11-23)
+  // Off until ticked: every extraction but the producer's (Tony, 2026-12-01). `hidden` holds only the
+  // reviewer's own ticks. A row without the producer's trace shows all it has.
+  const hid = (id, has = true) => hidden[id] ?? (has && id !== PRIMARY);
+  // Legend "only": show one extraction; pressed again, show them all.
+  const onlyVariant = (id) => {
+    const isOnly = !hid(id) && VARIANT_IDS.every((x) => x === id || hid(x));
+    hidden = Object.fromEntries(VARIANT_IDS.map((x) => [x, !isOnly && x !== id]));
+  };
 
   // Parsed recordings are large; they live outside reactive state.
   const recs = new Map();
@@ -164,7 +179,16 @@
   });
 
   const scale = (ys) => (unitPeak ? normalizeUnitPeak(ys) : Array.from(ys));
-  const shownOf = (res) => (res?.result ? res.result.variants.filter((v) => v.analyzable && !hidden[v.id]) : []);
+  const shownOf = (res) => {
+    const all = res?.result ? res.result.variants.filter((v) => v.analyzable) : [];
+    const has = all.some((v) => v.id === PRIMARY);
+    return all.filter((v) => !hid(v.id, has)).sort((a, b) => primaryFirst(a.id, b.id));
+  };
+  // In the order drawn: ghosts first, so the primary is on top. No primary shown, no ghosts.
+  const penned = (shown) => {
+    const has = shown.some((v) => v.id === PRIMARY);
+    return [...shown].reverse().map((v) => ({ v, pen: has && v.id !== PRIMARY ? { stroke: COLORS[v.id] + '40', width: 1, ghost: true } : { stroke: COLORS[v.id], width: 2 } }));
+  };
 
   // Per row: the kernel band and the STA band, as the single-recording page builds them.
   const bands = $derived.by(() => {
@@ -174,16 +198,16 @@
       if (!shown.length) continue;
       const k0 = kernelFor(shown[0], method);
       const lag = Array.from(k0.times ?? k0.samples.map((_, i) => (i - k0.zeroIndex) * k0.dt));
-      const kernel = { lag, series: shown.map((v) => ({ ys: scale(kernelFor(v, method).samples), stroke: COLORS[v.id], width: 2 })) };
+      const kernel = { lag, series: penned(shown).map(({ v, pen }) => ({ ys: scale(kernelFor(v, method).samples), ...pen })) };
       const ok = shown.filter((v) => v.sta && !v.sta.empty);
-      const sta = ok.length ? { lag: Array.from(ok[0].sta.times), series: ok.map((v) => ({ ys: scale(v.sta.samples), stroke: COLORS[v.id], width: 2 })) } : null;
+      const sta = ok.length ? { lag: Array.from(ok[0].sta.times), series: penned(ok).map(({ v, pen }) => ({ ys: scale(v.sta.samples), ...pen })) } : null;
       out[r.name] = { kernel, sta };
     }
     return out;
   });
 
   // ONE amplitude range for every panel on the page, kernel and STA alike. Automatic: the
-  // largest and smallest value drawn anywhere. A row with few spikes can swing far enough to
+  // largest and smallest value drawn anywhere (ghosts excepted). A row with few spikes can swing far enough to
   // flatten every other row, so the range can also be typed; it is still ONE range for all.
   let yMinIn = $state('');
   let yMaxIn = $state('');
@@ -195,14 +219,17 @@
   // Or the range can come from ONE chosen recording's curves (Tony, 2026-11-20: "418 has no
   // kernel relevant to our work. so it should not set the scale"). The reviewer picks the row;
   // nothing is excluded by rule. Every row is still drawn on that one range.
-  let scaleFrom = $state(''); // '' = every row; otherwise a row's file name
-  const yAuto = $derived.by(() => {
+  // Starts with each row on its own axis (Tony, 2026-12-01: "the review page also clobbers the pretty
+  // kernel in 452"); the heading says so, and 'every row' brings the one shared axis back.
+  const OWN = 'own';
+  let scaleFrom = $state(OWN); // OWN, '' = every row, or a row's file name
+  const rangeOf = (from) => {
     let lo = 0;
     let hi = 0;
-    const from = scaleFrom && bands[scaleFrom] ? [bands[scaleFrom]] : Object.values(bands);
     for (const b of from) {
       for (const band of [b.kernel, b.sta]) {
         for (const sr of band?.series ?? []) {
+          if (sr.ghost) continue;
           for (let i = 0; i < sr.ys.length; i++) {
             const v = sr.ys[i];
             if (v == null || !Number.isFinite(v) || !inView(band.lag[i])) continue;
@@ -215,25 +242,32 @@
     if (hi === lo) return null;
     const pad = 0.06 * (hi - lo);
     return [lo - pad, hi + pad];
+  };
+  const yAuto = $derived.by(() => {
+    // A focused recording scales to itself unless a scale row was chosen.
+    const pick = scaleFrom && bands[scaleFrom] ? scaleFrom : focusRow && bands[focusRow] ? focusRow : '';
+    return rangeOf(pick ? [bands[pick]] : Object.values(bands));
   });
-  const yRange = $derived(yManual ?? yAuto);
+  const yShared = $derived(yManual ?? yAuto);
+  const yFor = (b) => (!yManual && scaleFrom === OWN && b ? rangeOf([b]) : yShared);
   // The range is set by something other than every row: typed, or one chosen row.
   const yRestricted = $derived(!!yManual || (!!scaleFrom && !!bands[scaleFrom]));
   // Where the curves cross a restricted range, say so in the row: a clipped curve is not hidden data.
   const clippedIn = (b) => {
-    if (!yRestricted || !yRange || !b) return false;
+    if (!yRestricted || !yShared || !b) return false;
     for (const band of [b.kernel, b.sta]) {
       for (const sr of band?.series ?? []) {
+        if (sr.ghost) continue;
         for (let i = 0; i < sr.ys.length; i++) {
           const v = sr.ys[i];
-          if (Number.isFinite(v) && inView(band.lag[i]) && (v < yRange[0] || v > yRange[1])) return true;
+          if (Number.isFinite(v) && inView(band.lag[i]) && (v < yShared[0] || v > yShared[1])) return true;
         }
       }
     }
     return false;
   };
   const scaleRow = $derived(rows.find((r) => r.name === scaleFrom));
-  const yKey = $derived(yRange ? `${yRange[0].toPrecision(6)}:${yRange[1].toPrecision(6)}` : 'auto');
+  const keyOf = (y) => (y ? `${y[0].toPrecision(6)}:${y[1].toPrecision(6)}` : 'auto');
 
   const fmt = (x, d = 2) => (Number.isFinite(x) ? x.toFixed(d) : '—');
   const mOf = (v) => (method === 'fv' ? v.fv : method === 'pm' ? v.pm : v.shaped);
@@ -259,6 +293,10 @@
     <div class="titlerow">
       <h2>Kernel review</h2>
       {#if loading || computing}<span class="busy">{loading || computing}…</span>{/if}
+      {#if focusRow}
+        <span class="focusnote">focused on {rows.find((r) => r.name === focusRow)?.sliceId}</span>
+        <button class="fold" onclick={() => (focusRow = '')}>show all recordings</button>
+      {/if}
       <!-- Fold controls on the right, where the tabs' fold is (Tony, 2026-11-20). -->
       <button class="fold" class:on={showSettings} style="margin-left: auto" onclick={() => (showSettings = !showSettings)}>{showSettings ? '▾' : '▸'} settings</button>
       <button class="fold" class:on={showLegend} onclick={() => (showLegend = !showLegend)}>{showLegend ? '▾' : '▸'} legend</button>
@@ -278,9 +316,10 @@
       <input type="number" step="0.005" placeholder="auto" bind:value={yMinIn} /> to
       <input type="number" step="0.005" placeholder="auto" bind:value={yMaxIn} />
     </label>
-    <label title="With the amplitude boxes blank, the axis is fitted to this recording's curves; every row is drawn on it">scale from
+    <label title="With the amplitude boxes blank, the axis is fitted to this recording's curves and every row is drawn on it; or each row gets its own. Faint curves never set an axis and may run off it.">scale from
       <select bind:value={scaleFrom} disabled={!!yManual}>
         <option value="">every row</option>
+        <option value={OWN}>each row its own</option>
         {#each rows as r (r.name)}<option value={r.name} disabled={!bands[r.name]}>{r.sliceId}</option>{/each}
       </select>
     </label>
@@ -292,10 +331,13 @@
     <div class="legend">
       {#each VARIANT_IDS as id (id)}
         {@const label = Object.values(results).find((x) => x.result)?.result.variants.find((v) => v.id === id)?.label ?? id}
-        <label class="check" title={label}>
-          <input type="checkbox" checked={!hidden[id]} onchange={(e) => (hidden = { ...hidden, [id]: !e.currentTarget.checked })} />
-          <span class="swatch" style:--c={COLORS[id]}></span><b>{SHORT[id] ?? id}</b><span class="full">{label}</span>
-        </label>
+        <span class="legenditem">
+          <label class="check" title={label}>
+            <input type="checkbox" checked={!hid(id)} onchange={(e) => (hidden = { ...hidden, [id]: !e.currentTarget.checked })} />
+            <span class="swatch" style:--c={COLORS[id]}></span><b>{SHORT[id] ?? id}</b><span class="full">{label}</span>
+          </label>
+          <button class="only" title="Show only this extraction; press again to show all" onclick={() => onlyVariant(id)}>only</button>
+        </span>
       {/each}
     </div>
     {/if}
@@ -303,11 +345,14 @@
   {#if listError}<p class="err">{listError}</p>{/if}
 
   <div class="grid">
-    <div class="colhead">Recovered kernel, {METHODS.find((m) => m.id === method).label}</div>
+    <div class="colhead">Recovered kernel, {METHODS.find((m) => m.id === method).label}{scaleFrom === OWN && !yManual ? '; amplitude axes DIFFER between rows' : ''}</div>
     <div class="colhead">Spike-triggered average</div>
     {#each rows as r, k (r.name)}
+      {#if !focusRow || focusRow === r.name}
       {@const res = results[r.name]}
       {@const b = bands[r.name]}
+      {@const yRange = yFor(b)}
+      {@const yKey = keyOf(yRange)}
       {@const vd = verdictFor(r, res)}
       <div class="rowhead">
         <strong>{r.sliceId}</strong>
@@ -334,6 +379,8 @@
           <span class="num">{rr.masked.nFrames ? `${rr.masked.nFrames} frames masked` : ''}</span>
           <span class="num">{a ? `STA events ${a.nAccepted} of ${a.nEvents}` : ''}</span>
           <span class="extra">
+            <button class="fold" class:on={focusRow === r.name} title="Show only this recording; press again to show all" onclick={() => (focusRow = focusRow === r.name ? '' : r.name)}>focus</button>
+            {#if rr.variants.some((v) => v.analyzable)}<button class="fold" class:on={fitOpen === r.name} onclick={() => (fitOpen = fitOpen === r.name ? '' : r.name)}>clean + fit</button>{/if}
             {#if clippedIn(b)}<span class="err">clipped by the {yManual ? 'typed amplitude axis' : `axis set from ${scaleRow?.sliceId}`}</span>{/if}
             {#if !rr.variants.some((v) => v.analyzable)}<span class="err">{rr.variants[0]?.reason}</span>{/if}
           </span>
@@ -356,7 +403,7 @@
             <tbody>
               {#each shownOf(res) as v (v.id)}
                 {@const m = mOf(v)}
-                <tr><td class="name"><span class="swatch" style:--c={COLORS[v.id]}></span>{SHORT[v.id] ?? v.id}</td><td>{fmt(kernelT50(v), 2)}</td><td>{fmt(m.peakAmp, 4)}</td><td>{fmt(m.tauDecayS)}</td><td>{fmt(m.acausalRatio, 2)}</td></tr>
+                <tr class:ghost={v.id !== PRIMARY && shownOf(res)[0]?.id === PRIMARY}><td class="name"><span class="swatch" style:--c={COLORS[v.id]}></span>{SHORT[v.id] ?? v.id}</td><td>{fmt(kernelT50(v), 2)}</td><td>{fmt(m.peakAmp, 4)}</td><td>{fmt(m.tauDecayS)}</td><td>{fmt(m.acausalRatio, 2)}</td></tr>
               {/each}
             </tbody>
           </table>
@@ -376,7 +423,7 @@
             </thead>
             <tbody>
               {#each shownOf(res) as v (v.id)}
-                <tr><td class="name"><span class="swatch" style:--c={COLORS[v.id]}></span>{SHORT[v.id] ?? v.id}</td><td>{fmt(staT50(v), 2)}</td><td>{fmt(v.agreement.staPeakAmp, 4)}</td></tr>
+                <tr class:ghost={v.id !== PRIMARY && shownOf(res)[0]?.id === PRIMARY}><td class="name"><span class="swatch" style:--c={COLORS[v.id]}></span>{SHORT[v.id] ?? v.id}</td><td>{fmt(staT50(v), 2)}</td><td>{fmt(v.agreement.staPeakAmp, 4)}</td></tr>
               {/each}
             </tbody>
           </table>
@@ -384,6 +431,14 @@
           <p class="note">no spike passed the STA's overlap rule in this window</p>
         {/if}
       </div>
+      {#if fitOpen === r.name && res?.result}
+        {#key `${r.name}-${r.roiIndex}-${windowName}-${lambda}-${pensubK}`}
+          <KernelFit sliceId={r.sliceId} variants={res.result.variants.filter((v) => v.analyzable)}
+            recoverCentered={() => analyzeVariants(recs.get(r.name), { roiIndex: r.roiIndex, startS: res.window.startS, endS: res.window.endS, lambda: Number(lambda), pensubK: Number(pensubK), centerTrace: true }).variants.filter((v) => v.analyzable)}
+            initialMethod={method} colors={COLORS} shortNames={SHORT} {dark} onClose={() => (fitOpen = '')} />
+        {/key}
+      {/if}
+      {/if}
     {/each}
   </div>
 </div>
@@ -402,6 +457,9 @@
   .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; }
   .legend b { font-weight: 600; }
   .legend .full { color: var(--text); font-size: 11.5px; margin-left: 4px; }
+  .legenditem { display: inline-flex; align-items: center; gap: 5px; }
+  .only { font: 11px inherit; color: var(--text-h); background: transparent; border: 1px solid var(--border); border-radius: 3px; padding: 0 5px; cursor: pointer; }
+  .focusnote { font-weight: 600; font-size: 12.5px; }
   .check { display: flex; align-items: center; gap: 5px; font-size: 12.5px; }
   .swatch { display: inline-block; flex: none; width: 18px; height: 0; border-top: 3px solid var(--c); vertical-align: middle; }
   .busy { font-style: italic; font-size: 12.5px; }
@@ -433,6 +491,7 @@
   /* One width for both tables, so the kernel plot and the STA plot are the same width. */
   .cell .mini { width: 350px; }
   .cell .mini th:first-child { width: 100%; }
+  .mini tr.ghost { opacity: 0.55; }
   .mini td.name { text-align: left; padding-left: 0; }
   .mini td.name .swatch { margin-right: 6px; }
   .mini tbody tr + tr td { border-top: 1px solid color-mix(in srgb, var(--border) 50%, transparent); }

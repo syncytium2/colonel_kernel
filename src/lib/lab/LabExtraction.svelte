@@ -10,7 +10,8 @@
   import Plot from '../Plot.svelte';
   import { normalizeUnitPeak } from '../core/readout.js';
   import { parseLabRecording, roiColumn } from './recording.js';
-  import { analyzeVariants, analysisWindows } from './compare.js';
+  import { analysisWindows } from './compare.js';
+  import { oneRoi } from './oneRoi.js';
   import { PENSUB_K } from './extraction.js';
   import { VARIANT_COLORS_LIGHT, VARIANT_COLORS_DARK, METHODS } from './colors.js';
   import { VERDICTS, VERDICT_FILE, parseVerdicts, currentVerdict, verdictKey, isStale } from './verdicts.js';
@@ -34,6 +35,14 @@
   const PEN_COLOR = 'var(--text)';
 
   let files = $state([]);
+  let cohorts = $state({}); // file name -> the cohort text in the file
+  const groupOf = (f) => (/\bDI\b/.test(cohorts[f] ?? '') ? 'DI' : /\bmale cohort\b/i.test(cohorts[f] ?? '') ? 'male' : 'other');
+  // Groups are hidden until asked for, on every load (Tony, 2026-12-01): no labels, no cohort text,
+  // and the list in file order, because a group-sorted list gives the group away.
+  let showGroups = $state(false);
+  const groups = $derived(['DI', 'male', 'other'].map((g) => [g, files.filter((f) => groupOf(f) === g)]).filter(([, l]) => l.length));
+  // Previous and next walk the list in the order it is shown.
+  const ordered = $derived(showGroups ? groups.flatMap(([, l]) => l) : files);
   let dirLabel = $state('');
   let missing = $state(false);
   let fileName = $state('');
@@ -53,6 +62,23 @@
   let computeError = $state(null);
   let computing = $state(false);
 
+  // What the page is doing, with a fraction when one is known. Verdicts are off while it is set.
+  let status = $state(null); // { text, frac }
+  let waited = $state(0);
+  $effect(() => {
+    if (!status) return;
+    const id = setInterval(() => (waited = (performance.now() - startedAt) / 1000), 250);
+    return () => clearInterval(id);
+  });
+  let startedAt = 0;
+  const begin = (text) => {
+    startedAt = performance.now();
+    waited = 0;
+    status = { text, frac: null };
+  };
+  // Lets the browser draw before work that blocks the page.
+  const painted = () => new Promise((ok) => requestAnimationFrame(() => setTimeout(ok, 0)));
+
   async function refresh() {
     try {
       const r = await fetch('/__lab/raw-recordings');
@@ -60,6 +86,7 @@
       files = j.files;
       dirLabel = j.dir;
       missing = j.missing;
+      cohorts = j.cohorts ?? {};
     } catch (e) {
       loadError = String(e?.message ?? e);
     }
@@ -69,8 +96,12 @@
   async function take(text, name) {
     busy = true;
     loadError = null;
+    if (!status) begin('reading ' + name);
+    status = { text: 'checking ' + name, frac: null };
     try {
+      await painted();
       const parsed = await parseLabRecording(text);
+      result = null; // the old kernel never shows under the new recording's name
       rec = parsed;
       fileName = name;
       roiIndex = parsed.targetIndex ?? 0;
@@ -82,6 +113,7 @@
       rec = null;
       result = null;
       loadError = `${name}: ${e?.message ?? e}`;
+      status = null;
     } finally {
       busy = false;
     }
@@ -90,12 +122,27 @@
   async function pick(name) {
     if (!name) return;
     busy = true;
+    loadError = null;
+    const short = name.replace(/\.klab\.json$/i, '');
+    begin('loading ' + short);
     try {
       const r = await fetch('/__lab/raw-file?name=' + encodeURIComponent(name));
       if (!r.ok) throw new Error(await r.text());
-      await take(await r.text(), name);
+      const total = Number(r.headers.get('Content-Length')) || 0;
+      const reader = r.body.getReader();
+      const parts = [];
+      let got = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        parts.push(value);
+        got += value.length;
+        status = { text: 'loading ' + short, frac: total ? got / total : null };
+      }
+      await take(await new Blob(parts).text(), name);
     } catch (e) {
       loadError = `${name}: ${e?.message ?? e}`;
+      status = null;
       busy = false;
     }
   }
@@ -106,12 +153,17 @@
   }
 
   function step(delta) {
-    const i = files.indexOf(fileName);
-    const next = files[i + delta];
+    const i = ordered.indexOf(fileName);
+    const next = ordered[i + delta];
     if (next) pick(next);
   }
 
   const windows = $derived(rec ? analysisWindows(rec) : []);
+
+  // Times are shown in Ann Arbor time (Tony, 2026-12-01); the log's time_utc column is unchanged.
+  const TZ = 'America/Detroit';
+  const localTime = (iso) => new Date(iso).toLocaleTimeString('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' });
+  const localDate = (iso) => new Date(iso).toLocaleDateString('en-US', { timeZone: TZ, month: 'short', day: 'numeric', year: 'numeric' });
 
   // ---- review verdicts (kernel_review.tsv beside the recordings; see verdicts.js) ----
   let verdictRows = $state.raw([]);
@@ -137,12 +189,32 @@
   );
   const verdict = $derived(reviewKey ? currentVerdict(verdictRows, reviewKey) : null);
   const stale = $derived(verdict ? isStale(verdict, rec?.spikes?.source) : false);
-  // The note box follows the kernel on screen: it shows the saved note, or is empty.
+  // The STA's own verdict (Tony, 2026-12-01). It is a line in the SAME log with the same columns,
+  // its window named "<window> [STA]", so kernel verdicts and everything that reads them are unchanged.
+  const staWindow = (w) => `${w} [STA]`;
+  const staKey = $derived(
+    rec && windows[windowIdx]
+      ? verdictKey({ slice_id: rec.sliceId, roi: rec.rois[roiIndex].label, window: staWindow(windows[windowIdx].name) })
+      : null,
+  );
+  const staVerdict = $derived(staKey ? currentVerdict(verdictRows, staKey) : null);
+  const staStale = $derived(staVerdict ? isStale(staVerdict, rec?.spikes?.source) : false);
+  let staNote = $state('');
+  // Each note box follows what is on screen: it shows the saved note, or is empty. Reading the key
+  // (not only the verdict) clears an unsaved note when moving between two unreviewed kernels.
   $effect(() => {
+    reviewKey;
     note = verdict?.note ?? '';
   });
+  $effect(() => {
+    staKey;
+    staNote = staVerdict?.note ?? '';
+  });
+  // A verdict can only be given on what is drawn: nothing loading, nothing computing.
+  const locked = $derived(saving || busy || computing || !result);
 
-  async function saveVerdict(v) {
+  async function saveVerdict(v, what = 'kernel') {
+    if (locked) return;
     const w = windows[windowIdx];
     const src = rec.spikes?.source ?? {};
     saving = true;
@@ -151,10 +223,10 @@
       const r = await fetch('/__lab/raw-verdicts', {
         method: 'POST',
         body: JSON.stringify({
-          slice_id: rec.sliceId, roi: rec.rois[roiIndex].label, window: w.name,
+          slice_id: rec.sliceId, roi: rec.rois[roiIndex].label, window: what === 'sta' ? staWindow(w.name) : w.name,
           start_s: w.startS, end_s: w.endS,
           spike_cell: src.cell ?? '', spike_revision: src.revision ?? '', spike_sha256: src.sha256 ?? '',
-          verdict: v, note,
+          verdict: v, note: what === 'sta' ? staNote : note,
         }),
       });
       const text = await r.text();
@@ -168,7 +240,8 @@
     }
   }
 
-  // Recompute off the click, so the controls repaint before a long window blocks the thread.
+  // Recompute in a worker, so the page stays live and the bar moves. A change made while one is
+  // running stops it: its answer is for something no longer on screen.
   $effect(() => {
     const r = rec;
     const w = windows[windowIdx];
@@ -176,19 +249,53 @@
     if (!r || !w || !(args.lambda >= 0) || !Number.isFinite(args.pensubK)) return;
     computing = true;
     computeError = null;
-    const id = setTimeout(() => {
-      try {
-        result = analyzeVariants(r, args);
-      } catch (e) {
-        result = null;
-        computeError = String(e?.message ?? e);
-      }
+    result = null;
+    begin(`computing ${r.sliceId} ${r.rois[args.roiIndex].label}`);
+    let worker = null;
+    const end = () => {
+      worker?.terminate();
+      worker = null;
       computing = false;
+      status = null;
+    };
+    const fail = (m) => {
+      computeError = m;
+      end();
+    };
+    const id = setTimeout(() => {
+      worker = new Worker(new URL('./kernelWorker.js', import.meta.url), { type: 'module' });
+      worker.onerror = (e) => fail(e.message || 'the kernel worker failed to start');
+      worker.onmessage = ({ data }) => {
+        if (data.error) fail(data.error);
+        else if (data.result) {
+          result = data.result;
+          calZoom = null;
+          end();
+        } else status = { text: `computing ${r.sliceId}: extraction ${data.done + 1} of ${data.total}`, frac: data.done / data.total };
+      };
+      worker.postMessage({ id: 0, rec: oneRoi(r, args.roiIndex), args: { ...args, roiIndex: 0 } });
     }, 20);
-    return () => clearTimeout(id);
+    return () => {
+      clearTimeout(id);
+      end();
+    };
   });
 
-  const shown = $derived(result ? result.variants.filter((v) => v.analyzable && !hidden[v.id]) : []);
+  // The producer's dF/F0 is the primary source; the other extractions test hypotheses about it
+  // (Tony, 2026-12-01). While it is on screen the others are ghosts: thin, faint, drawn underneath,
+  // and left out of the lag panels' y range. A file without it, or with it unticked, has no ghosts.
+  const PRIMARY = 'file-dff';
+  // Listed with the primary first (tick list, table); drawn with it last, so it is on top.
+  const listed = $derived(result ? [...result.variants].sort((a, b) => (b.id === PRIMARY) - (a.id === PRIMARY)) : []);
+  // Off until ticked, on every load: every extraction but the producer's (Tony, 2026-12-01). `hidden`
+  // holds only the reviewer's own ticks. A file without the producer's trace shows all it has.
+  const withPrimary = $derived(!!result?.variants.some((v) => v.id === PRIMARY));
+  const isHidden = (v) => hidden[v.id] ?? (withPrimary && v.id !== PRIMARY);
+  const onScreen = $derived(result ? result.variants.filter((v) => v.analyzable && !isHidden(v)) : []);
+  const hasPrimary = $derived(onScreen.some((v) => v.id === PRIMARY));
+  const isGhost = (v) => hasPrimary && v.id !== PRIMARY;
+  const shown = $derived([...onScreen.filter(isGhost), ...onScreen.filter((v) => !isGhost(v))]);
+  const pen = (v, width) => (isGhost(v) ? { stroke: COLORS[v.id] + '40', width: 1, ghost: true } : { stroke: COLORS[v.id], width });
 
   const kernelOf = (v) => (method === 'fv' ? v.fv.kernel : method === 'pm' ? v.pm.kernel : v.shaped.kernel);
   const scale = (ys) => (unitPeak ? normalizeUnitPeak(ys) : Array.from(ys));
@@ -197,7 +304,7 @@
     if (!shown.length) return null;
     const k0 = kernelOf(shown[0]);
     const lag = Array.from(k0.times ?? k0.samples.map((_, i) => (i - k0.zeroIndex) * k0.dt));
-    const series = shown.map((v) => ({ ys: scale(kernelOf(v).samples), stroke: COLORS[v.id], width: 2 }));
+    const series = shown.map((v) => ({ ys: scale(kernelOf(v).samples), ...pen(v, 2) }));
     if (rec?.truth && rec.truth.kernel.samples.length === lag.length) {
       series.push({ ys: scale(rec.truth.kernel.samples), stroke: TRUTH_COLOR, width: 1.5, dash: [6, 4] });
     }
@@ -209,7 +316,7 @@
     if (!ok.length) return null;
     return {
       lag: Array.from(ok[0].sta.times),
-      series: ok.map((v) => ({ ys: scale(v.sta.samples), stroke: COLORS[v.id], width: 2 })),
+      series: ok.map((v) => ({ ys: scale(v.sta.samples), ...pen(v, 2) })),
     };
   });
 
@@ -217,7 +324,7 @@
     if (!shown.length) return null;
     return {
       xs: Array.from(result.times),
-      series: shown.map((v) => ({ ys: Array.from(v.samples, (x) => (Number.isFinite(x) ? x : null)), stroke: COLORS[v.id], width: 1 })),
+      series: shown.map((v) => ({ ys: Array.from(v.samples, (x) => (Number.isFinite(x) ? x : null)), ...pen(v, 1) })),
     };
   });
 
@@ -230,6 +337,27 @@
     const f0 = result.variants.find((v) => v.id === 'dff')?.f0;
     if (f0) series.push({ ys: Array.from(f0), stroke: COLORS.dff, width: 1.5 });
     return { xs: Array.from(result.times), series, hasPen: !!rec.traces.raw_pen };
+  });
+
+  // Calcium (the producer's dF/F0, else this page's) above the APs the recovery used, on one time axis.
+  let calZoom = $state(null);
+  const calcium = $derived.by(() => {
+    const v = result && (result.variants.find((x) => x.id === 'file-dff') ?? result.variants.find((x) => x.id === 'dff'));
+    return v ? { ys: Array.from(v.samples, (x) => (Number.isFinite(x) ? x : null)), color: COLORS[v.id], label: v.label } : null;
+  });
+
+  // One full-height tick per AP at its exact time. Bars one frame wide are thinner than a pixel here.
+  const apTicks = $derived.by(() => {
+    if (!result) return null;
+    const xs = [result.window.startS];
+    const ys = [0];
+    for (const t of result.spikeTimes) {
+      xs.push(t, t, t);
+      ys.push(0, 1, 0);
+    }
+    xs.push(result.window.endS);
+    ys.push(0);
+    return { xs, ys };
   });
 
   const xRange = $derived(result ? [result.window.startS, result.window.endS] : null);
@@ -258,13 +386,14 @@
   // Kernel and STA are drawn on the SAME lag axis. The STA is only computed out to +/-2 s
   // (ADR-0005), so its curve stops short of the frame; the frame is the kernel's.
   const LAG_RANGE = [-5, 5];
-  // ...and on the SAME amplitude axis: one range covering every curve drawn in either panel,
+  // ...and on the SAME amplitude axis: one range covering every curve drawn in either panel (ghosts excepted),
   // so a height read off one panel is the same height in the other.
   const lagYRange = $derived.by(() => {
     let lo = 0;
     let hi = 0;
     for (const band of [fold.kernel ? null : kernelBand, fold.sta ? null : staBand]) {
       for (const sr of band?.series ?? []) {
+        if (sr.ghost) continue; // the primary sets the axis; a ghost may run off it
         for (const v of sr.ys) {
           if (v == null || !Number.isFinite(v)) continue;
           if (v < lo) lo = v;
@@ -334,14 +463,29 @@
       {:else}
         <select value={files.includes(fileName) ? fileName : ''} disabled={busy} onchange={(e) => pick(e.currentTarget.value)}>
           <option value="">{files.length ? `${files.length} lab recordings…` : 'no .klab.json files found'}</option>
-          {#each files as f (f)}<option value={f}>{f.replace(/\.klab\.json$/i, '')}</option>{/each}
+          {#if showGroups}
+            {#each groups as [g, list] (g)}
+              <optgroup label={`${g} (${list.length})`}>
+                {#each list as f (f)}<option value={f}>{f.replace(/\.klab\.json$/i, '')}</option>{/each}
+              </optgroup>
+            {/each}
+          {:else}
+            {#each files as f (f)}<option value={f}>{f.replace(/\.klab\.json$/i, '')}</option>{/each}
+          {/if}
         </select>
       {/if}
     </label>
+    <label class="check"><input type="checkbox" bind:checked={showGroups} /> show groups</label>
     <div class="steps">
-      <button disabled={busy || files.indexOf(fileName) <= 0} onclick={() => step(-1)}>← previous</button>
-      <button disabled={busy || files.indexOf(fileName) < 0 || files.indexOf(fileName) >= files.length - 1} onclick={() => step(1)}>next →</button>
+      <button disabled={busy || ordered.indexOf(fileName) <= 0} onclick={() => step(-1)}>← previous</button>
+      <button disabled={busy || ordered.indexOf(fileName) < 0 || ordered.indexOf(fileName) >= ordered.length - 1} onclick={() => step(1)}>next →</button>
     </div>
+    {#if status}
+      <div class="progress" role="status">
+        <span class="busy">{status.text} · {waited.toFixed(0)} s</span>
+        <progress max="1" value={status.frac ?? undefined}></progress>
+      </div>
+    {/if}
     <label class="field">
       <span>or open a .klab.json file</span>
       <input type="file" accept=".json" onchange={openFile} />
@@ -383,10 +527,10 @@
       {#if result}
         <fieldset class="legend">
           <legend>extractions</legend>
-          {#each result.variants as v (v.id)}
+          {#each listed as v (v.id)}
             <label class="check" title={v.steps.join(' → ')}>
-              <input type="checkbox" checked={!hidden[v.id]} onchange={(e) => (hidden = { ...hidden, [v.id]: !e.currentTarget.checked })} />
-              <span class="swatch" style:--c={COLORS[v.id]}></span>
+              <input type="checkbox" checked={!isHidden(v)} onchange={(e) => (hidden = { ...hidden, [v.id]: !e.currentTarget.checked })} />
+              <span class="swatch" style:--c={COLORS[v.id]} style:opacity={isGhost(v) ? 0.4 : 1}></span>
               {v.label}
             </label>
           {/each}
@@ -400,6 +544,12 @@
   </aside>
 
   <section class="main">
+    {#if status}
+      <div class="progress" role="status">
+        <span class="busy">{status.text} · {waited.toFixed(0)} s</span>
+        <progress max="1" value={status.frac ?? undefined}></progress>
+      </div>
+    {/if}
     {#if loadError}<p class="err">{loadError}</p>{/if}
     {#if !rec}
       <p class="empty">
@@ -410,7 +560,8 @@
     {:else}
       <header class="facts">
         <strong>{rec.sliceId}</strong>
-        {#if rec.cohort}<span>{rec.cohort}</span>{/if}
+        {#if showGroups && groupOf(fileName) !== 'other'}<strong>{groupOf(fileName)}</strong>{/if}
+        {#if showGroups && rec.cohort}<span>{rec.cohort}</span>{/if}
         <span>{rec.nRoi} ROIs · {(rec.nFrames * rec.dt / 60).toFixed(1)} min at {(1 / rec.dt).toFixed(0)} Hz</span>
         {#if result}
           <span>{result.spikeTimes.length} spikes in window</span>
@@ -419,7 +570,6 @@
         {#if rec.spikes.present}
           <span>spikes: {rec.spikes.source?.cell ?? '?'}{rec.spikes.source?.revision != null ? ` r${rec.spikes.source.revision}` : ''}, reviewed: {String(rec.spikes.source?.reviewed ?? 'not recorded')}</span>
         {/if}
-        {#if computing}<span class="busy">computing…</span>{/if}
       </header>
       {#if rec.warnings.length}
         {@render head('notes', `Notes on this file (${rec.warnings.length})`)}
@@ -433,31 +583,64 @@
         <p class="err">{result.variants[0]?.reason}</p>
       {/if}
 
+      {#if calcium}
+        {@render head('calcium', `Calcium (${calcium.label}) and action potentials; drag to zoom, double-click to reset`)}
+        {#if !fold.calcium}
+          {#key `${dark}`}
+            <div>
+              <Plot axisColor="var(--text-h)" gridColor="var(--border)" xs={Array.from(result.times)} ys={calcium.ys} color={calcium.color}
+                xRange={calZoom ?? xRange} yAxisSize={56} padRight={16} showXAxis={false} syncKey="labca" cursorPoints={false} zeroLine
+                zoomable onZoom={(a, b) => (calZoom = a == null ? null : [a, b])} yLabel="dF/F₀" height={150} />
+              <Plot axisColor="var(--text-h)" gridColor="var(--border)" xs={apTicks.xs} ys={apTicks.ys} color="var(--series-spikes)"
+                yRange={[0, 1]} xRange={calZoom ?? xRange} yAxisSize={56} padRight={16} timeTicks syncKey="labca" cursorPoints={false} zoomable
+                onZoom={(a, b) => (calZoom = a == null ? null : [a, b])} xLabel="time" yLabel="APs" height={130} />
+            </div>
+          {/key}
+        {/if}
+      {/if}
+
       {#if result && shown.length}
-        {@render head('review', `Your verdict on this kernel${fold.review ? `: ${verdict ? verdict.verdict + (stale ? ' (stale)' : '') : 'none saved'}` : ''}`)}
-        <div class="review" class:stale class:gone={fold.review}>
-          {#each VERDICTS as v (v)}
-            <button class:on={verdict?.verdict === v && !stale} disabled={saving} onclick={() => saveVerdict(v)}>{v}</button>
-          {/each}
-          <input class="notebox" type="text" placeholder="note (saved with the verdict)" bind:value={note} />
-          {#if verdict}
-            <span class="saved">
-              saved: <b>{verdict.verdict}</b> at {verdict.time_utc.slice(0, 16).replace('T', ' ')} UTC
-              {#if stale} — <b>stale</b>: given on spike file {verdict.spike_cell || '?'}{verdict.spike_revision ? ` r${verdict.spike_revision}` : ''}, not the one loaded{/if}
-            </span>
-          {:else}
-            <span class="saved">none saved for this ROI and window</span>
-          {/if}
-          <span class="where">{VERDICT_FILE} in {dirLabel || 'the recordings folder'}</span>
-          {#if verdictError}<span class="err">{verdictError}</span>{/if}
+        {@render head('review', `Your verdicts (${VERDICT_FILE} in ${dirLabel || 'the recordings folder'})${fold.review ? `: kernel ${verdict ? verdict.verdict + (stale ? ' (stale)' : '') : 'none'}, STA ${staVerdict ? staVerdict.verdict + (staStale ? ' (stale)' : '') : 'none'}` : ''}`)}
+        <div class="reviewrow" class:gone={fold.review}>
+          <div class="review" class:stale={stale}>
+            <b>kernel</b>
+            {#each VERDICTS as v (v)}
+              <button class:on={verdict?.verdict === v && !stale} disabled={locked} onclick={() => saveVerdict(v)}>{v}</button>
+            {/each}
+            <input class="notebox" type="text" placeholder="kernel note" title="saved with the verdict" bind:value={note} />
+            {#if verdict}
+              <span class="saved" title={`saved ${localDate(verdict.time_utc)} ${localTime(verdict.time_utc)}, Ann Arbor time`}>
+                saved: <b>{verdict.verdict}</b> {localTime(verdict.time_utc)}{#if stale}
+                  — <b>stale</b>: given on spike file {verdict.spike_cell || '?'}{verdict.spike_revision ? ` r${verdict.spike_revision}` : ''}, not the one loaded{/if}
+              </span>
+            {:else}
+              <span class="saved">none saved</span>
+            {/if}
+          </div>
+          <div class="review sta" class:stale={staStale}>
+            <b>STA</b>
+            {#each VERDICTS as v (v)}
+              <button class:on={staVerdict?.verdict === v && !staStale} disabled={locked} onclick={() => saveVerdict(v, 'sta')}>{v}</button>
+            {/each}
+            <input class="notebox" type="text" placeholder="STA note" title="saved with the verdict" bind:value={staNote} />
+            {#if staVerdict}
+              <span class="saved" title={`saved ${localDate(staVerdict.time_utc)} ${localTime(staVerdict.time_utc)}, Ann Arbor time`}>
+                saved: <b>{staVerdict.verdict}</b> {localTime(staVerdict.time_utc)}{#if staStale}
+                  — <b>stale</b>: given on spike file {staVerdict.spike_cell || '?'}{staVerdict.spike_revision ? ` r${staVerdict.spike_revision}` : ''}, not the one loaded{/if}
+              </span>
+            {:else}
+              <span class="saved">none saved</span>
+            {/if}
+          </div>
         </div>
+        {#if verdictError}<p class="err">{verdictError}</p>{/if}
 
         <div class="lagrow" class:konly={fold.sta && !fold.kernel} class:sonly={fold.kernel && !fold.sta} class:none={fold.kernel && fold.sta}>
           {#if fold.kernel}
             {#if fold.sta}{@render head('kernel', 'Recovered kernel')}{:else}{@render strip('kernel', 'recovered kernel')}{/if}
           {:else}
             <div class="panel">
-              {@render head('kernel', `Recovered kernel, ${METHODS.find((m) => m.id === method).label}`)}
+              {@render head('kernel', `Recovered kernel, ${METHODS.find((m) => m.id === method).label}${hasPrimary && shown.length > 1 ? '; axis fits the primary, faint curves may run off it' : ''}`)}
               {#key `${kernelBand.series.length}-${method}-${dark}-${lagHeight}`}
                 <Plot axisColor="var(--text-h)" gridColor="var(--border)" xs={kernelBand.lag} seriesList={kernelBand.series} xRange={LAG_RANGE} yRange={lagYRange} yAxisSize={56} padRight={16}
                   cursorPoints={false} zeroLine xLabel="lag (s)" yLabel={unitPeak ? 'amplitude (peak = 1)' : 'amplitude (dF/F₀ per spike)'} height={lagHeight} />
@@ -492,10 +675,10 @@
             </tr>
           </thead>
           <tbody>
-            {#each result.variants as v (v.id)}
+            {#each listed as v (v.id)}
               {#if v.analyzable}
                 {@const r = row(v)}
-                <tr class:dim={hidden[v.id]}>
+                <tr class:dim={isHidden(v)} class:ghost={isGhost(v) && !isHidden(v)}>
                   <td title={v.steps.join(' → ')}><span class="swatch" style:--c={COLORS[v.id]}></span> {v.label}</td>
                   <td>{fmt(r.m.peakLagS)}</td><td>{fmt(r.m.peakAmp, 4)}</td><td>{fmt(r.m.tauDecayS)}</td>
                   <td>{fmt(r.m.acausalRatio, 3)}</td><td>{fmt(r.m.r2, 3)}</td>
@@ -580,7 +763,11 @@
   .swatch.dashed { border-top-style: dashed; }
   .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
   .facts { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: baseline; }
-  .busy { font-style: italic; }
+  .progress { display: flex; flex-direction: column; gap: 3px; }
+  .progress progress { width: 100%; height: 14px; accent-color: #c8102e; }
+  .busy { color: #c8102e; font-weight: 700; }
+  tr.ghost { opacity: 0.55; }
+  @media (prefers-color-scheme: dark) { .busy { color: #ff6b6b; } }
   .warnings { margin: 0; padding-left: 18px; font-size: 12.5px; }
   .err { color: #b00020; margin: 0; }
   @media (prefers-color-scheme: dark) {
@@ -594,11 +781,12 @@
     border-radius: 4px;
   }
   .note, .empty { font-size: 12.5px; margin: 2px 0; }
-  .review { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; }
+  .reviewrow { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .review { min-width: 0; display: flex; flex-wrap: nowrap; align-items: center; gap: 6px 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; }
   .review.stale { border-style: dashed; }
   .review button { font: inherit; padding: 2px 12px; color: var(--text-h); background: var(--bg); border: 1px solid var(--text); border-radius: 4px; cursor: pointer; }
   .review button.on { background: var(--accent-bg); border-color: var(--accent); font-weight: 600; }
-  .notebox { flex: 1 1 220px; font: inherit; color: var(--text-h); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 2px 6px; }
+  .notebox { flex: 1 1 60px; min-width: 60px; font: inherit; color: var(--text-h); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 2px 6px; }
   .saved { font-size: 12.5px; }
   .where { font: 11px var(--mono); color: var(--text); }
   .gone { display: none !important; }
