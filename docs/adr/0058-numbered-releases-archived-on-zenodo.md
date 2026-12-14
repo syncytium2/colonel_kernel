@@ -32,3 +32,10 @@ How a release is cut: [docs/release.md](../release.md).
 The version lives in four places (`package.json`, `package-lock.json`, `CITATION.cff`, the
 Methods page); the release checklist names all four. Zenodo records cannot be withdrawn, so
 anything in the tree at a tag is archived for good.
+
+## Outcome
+
+2026-12-14: v0.1.0 minted. Concept DOI 10.5281/zenodo.25203603; v0.1.0 DOI
+10.5281/zenodo.25203604. Zenodo took the author and ORCID from `CITATION.cff`, so no
+`.zenodo.json` was added. The README and the Methods page acknowledge Peter Rupprecht for
+pointing to `deconvreg` (Tony, 2026-12-14).
