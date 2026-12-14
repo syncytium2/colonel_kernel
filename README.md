@@ -1,9 +1,12 @@
 # Colonel Kernel
 
-> **Authorship.** The ideas, decisions, and review here are mine; the code is Claude's
-> (Anthropic's Claude Code). I set the problems, made the calls — including overriding rules
-> the model had adopted — and merged nothing I hadn't reviewed. I did not write the
-> implementation.
+> **Authorship.** The method is mine. Kernel extraction began as my own MATLAB pipeline,
+> built on MATLAB's `deconvreg`, long before this repository; its source is in
+> [`MATLAB CODE/`](MATLAB%20CODE/). Colonel Kernel started as a JavaScript port and teaching
+> version of that pipeline and is now part of a coding-agent-assisted workflow. The ideas,
+> decisions, and review here are mine; the JavaScript is Claude's (Anthropic's Claude Code).
+> I set the problems, made the calls — including overriding rules the model had adopted — and
+> merged nothing I hadn't reviewed. I did not write the JavaScript.
 >
 > Agent commits carry a `Co-Authored-By: Claude` trailer. Commits predating 2026-08-06 are
 > from before that was enforced automatically, so **assume agent authorship unless a commit
@@ -199,13 +202,16 @@ why.
 
 ## Status, citing, and getting in touch
 
-Actively developed by Richard Anthony DeFazio. **Not peer reviewed, and not versioned for
-release** — treat results as you would any analysis you ran yourself, and read the
-diagnostics rather than the headline number.
+Actively developed by Richard Anthony DeFazio
+([ORCID 0000-0001-7302-7528](https://orcid.org/0000-0001-7302-7528)). **Not peer reviewed.**
+Treat results as you would any analysis you ran yourself, and read the diagnostics rather than
+the headline number.
 
-There is no preprint or DOI yet, so cite the tool by URL and commit. [`CITATION.cff`](CITATION.cff)
-drives GitHub's *Cite this repository* button, and the
-[Methods reference](https://kernel.tonydefazio.com/methods) carries the same suggested form.
+Releases are numbered (`v0.1.0` is the first) and each is archived on Zenodo with its own DOI.
+Cite the release you used; for code between releases, also give the commit. There is no
+preprint. [`CITATION.cff`](CITATION.cff) drives GitHub's *Cite this repository* button, and
+the [Methods reference](https://kernel.tonydefazio.com/methods) carries the same suggested
+form. How a release is cut: [docs/release.md](docs/release.md).
 
 Bug reports, format problems and "it did something strange with my recording" are all
 welcome as GitHub issues. Please include the *shape* of the recording — frames, ROIs,
