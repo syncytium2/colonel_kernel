@@ -1,5 +1,7 @@
 # Colonel Kernel
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25203603.svg)](https://doi.org/10.5281/zenodo.25203603)
+
 > **Authorship.** The method is mine. Kernel extraction began as my own MATLAB pipeline,
 > built on MATLAB's `deconvreg`, long before this repository; its source is in
 > [`MATLAB CODE/`](MATLAB%20CODE/). Colonel Kernel started as a JavaScript port and teaching
@@ -208,14 +210,19 @@ Treat results as you would any analysis you ran yourself, and read the diagnosti
 the headline number.
 
 Releases are numbered (`v0.1.0` is the first) and each is archived on Zenodo with its own DOI.
-Cite the release you used; for code between releases, also give the commit. There is no
-preprint. [`CITATION.cff`](CITATION.cff) drives GitHub's *Cite this repository* button, and
+Cite the release you used; for code between releases, also give the commit. The concept DOI
+[10.5281/zenodo.25203603](https://doi.org/10.5281/zenodo.25203603) always resolves to the
+newest release; v0.1.0 is [10.5281/zenodo.25203604](https://doi.org/10.5281/zenodo.25203604).
+There is no preprint. [`CITATION.cff`](CITATION.cff) drives GitHub's *Cite this repository* button, and
 the [Methods reference](https://kernel.tonydefazio.com/methods) carries the same suggested
 form. How a release is cut: [docs/release.md](docs/release.md).
 
 Bug reports, format problems and "it did something strange with my recording" are all
 welcome as GitHub issues. Please include the *shape* of the recording — frames, ROIs,
 regions, sampling rate — and **never the data itself**.
+
+**Acknowledgment.** Thanks to Peter Rupprecht for pointing me to MATLAB's `deconvreg`, the
+starting point for the original kernel-extraction code.
 
 ## License
 

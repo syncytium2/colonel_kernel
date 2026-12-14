@@ -16,10 +16,13 @@ Versions are `vMAJOR.MINOR.PATCH`. `0.x` makes no stability or peer-review claim
 3. On GitHub, create a release from `main` with tag `vX.Y.Z`. Zenodo archives it on the
    release webhook; no workflow file is involved.
 4. Open the new Zenodo record and check: title, version, the author name, and that the
-   **ORCID** shows. Zenodo should take these from `CITATION.cff`. If it does not, add a
-   `.zenodo.json` carrying the same creator and ORCID, and keep the two in step.
+   **ORCID** shows. Zenodo takes these from `CITATION.cff` (confirmed on v0.1.0), so there is
+   no `.zenodo.json`.
+5. On a branch, put the new **version** DOI in both How-to-cite forms in `public/methods.html`
+   and in the README's citing section; merge and `npm run deploy`. The concept DOI in
+   `CITATION.cff` and the README badge never changes.
 
-## First release only (v0.1.0)
+## First release only (v0.1.0) — done 2026-12-14
 
 Before step 3, the repository owner enables `syncytium2/colonel_kernel` in the existing Zenodo
 account's GitHub settings (the account that minted `murderboard`'s DOI; do not create a second

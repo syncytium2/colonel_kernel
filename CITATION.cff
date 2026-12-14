@@ -1,6 +1,6 @@
 # Releases are tagged vMAJOR.MINOR.PATCH and archived on Zenodo, which reads this file.
-# On each release, set `version` to match package.json (docs/release.md). The concept
-# DOI is added here after the first release mints it; it then stays fixed.
+# On each release, set `version` to match package.json (docs/release.md). `doi` is the
+# concept DOI: it always resolves to the newest release and never changes.
 cff-version: 1.2.0
 type: software
 message: >-
@@ -8,6 +8,7 @@ message: >-
   you used, as below. For code between releases, also give the git commit.
 title: "Colonel Kernel: client-side calcium-indicator kernel recovery"
 version: 0.1.0
+doi: 10.5281/zenodo.25203603
 abstract: >-
   A client-side 1D convolution / deconvolution tool for calcium imaging: a
   teaching demonstrator and a ground-truth kernel-verification instrument that
