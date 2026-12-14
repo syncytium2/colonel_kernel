@@ -1,20 +1,25 @@
-# Deliberately no `version:`, `date-released:` or `doi:` — the tool has no numbered
-# releases (README "Status, citing, and getting in touch"). Cite the commit you used.
-# If an ORCID is ever added, add it here and in any .zenodo.json together.
+# Releases are tagged vMAJOR.MINOR.PATCH and archived on Zenodo, which reads this file.
+# On each release, set `version` to match package.json (docs/release.md). The concept
+# DOI is added here after the first release mints it; it then stays fixed.
 cff-version: 1.2.0
 type: software
 message: >-
-  If Colonel Kernel supports an analysis in your work, please cite it as below.
-  There are no numbered releases or DOI yet, so give the git commit you used.
+  If Colonel Kernel supports an analysis in your work, please cite the release
+  you used, as below. For code between releases, also give the git commit.
 title: "Colonel Kernel: client-side calcium-indicator kernel recovery"
+version: 0.1.0
 abstract: >-
   A client-side 1D convolution / deconvolution tool for calcium imaging: a
   teaching demonstrator and a ground-truth kernel-verification instrument that
   asks whether a single linear kernel relates recorded action potentials to a
-  measured calcium trace. All computation runs in the browser.
+  measured calcium trace. All computation runs in the browser. It began as a
+  JavaScript port and teaching version of the author's MATLAB kernel-extraction
+  pipeline, which is built on MATLAB's deconvreg; the JavaScript was written
+  with Claude Code (Anthropic) under the author's direction.
 authors:
   - family-names: DeFazio
     given-names: Richard Anthony
+    orcid: "https://orcid.org/0000-0001-7302-7528"
 repository-code: "https://github.com/syncytium2/colonel_kernel"
 url: "https://kernel.tonydefazio.com/methods"
 license: MIT
