@@ -423,4 +423,26 @@
     .methods-cta { flex-direction: column; align-items: flex-start; gap: 10px; }
     .mc-arrow { margin-left: 0; }
   }
+
+  /* Phone: lead with the figure (Tony, 2026-12-15). It opens the page, filling the first
+     screen; the hero and every word of the argument follow it. Done by visual order only, so
+     the DOM (and a screen reader) still reads hero → problem → figure → argument: the figure
+     is canvas, and its text equivalent belongs after the sentence that introduces it.
+     `display: contents` lifts the problem section's children into the column so the figure
+     can be ordered ahead of the hero, which sits outside that section. */
+  @media (max-width: 640px) {
+    .help {
+      display: flex;
+      flex-direction: column;
+      padding-top: 0;
+    }
+    .problem { display: contents; }
+    .help :global(.premise) {
+      order: -1;
+      margin-top: 0;
+    }
+    .hero { margin-top: 4px; }
+    .hero h1 { font-size: 28px; }
+    .tagline { font-size: 17px; }
+  }
 </style>

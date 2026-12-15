@@ -25,6 +25,11 @@
   // because Tab 1 imports them, so there is nothing to defer and no skeleton to flash.
   const sim = simulatePremise();
 
+  // Phone: the figure leads the page and must fit the first screen (Help.svelte), so the
+  // raster gives up some of its fixed height. Read once at mount; it is a layout choice.
+  const PHONE = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 640px)').matches;
+  const RASTER_H = PHONE ? 128 : 136; // below ~128 the x-axis eats the strip and the ticks vanish
+
   const xs = Array.from(sim.times);
   const ys = Array.from(sim.calcium);
   const spikeXs = sim.spikes;
@@ -115,7 +120,7 @@
 
   <div class="band raster">
     <Plot
-      height={136}
+      height={RASTER_H}
       xs={spikeXs}
       ys={spikeYs}
       kind="stems"
@@ -139,7 +144,7 @@
   <div class="controls">
     <span class="hint">Drag either band to zoom · double-click to reset</span>
     <span class="jump">
-      Jump to:
+      <span class="jump-label">Jump to:</span>
       {#each jumps as j}
         <button type="button" onclick={() => (zoom = j.range)}>{j.label}</button>
       {/each}
@@ -248,4 +253,18 @@
     max-width: 78ch;
   }
   .alt a { font-weight: 600; margin-left: 4px; white-space: nowrap; }
+
+  /* Phone: the figure opens the page, so plot + jump buttons must fit the first screen with
+     no scrolling. The trace takes what the viewport leaves after the nav (~85px), the card
+     chrome, the raster and one row of jump buttons (~175px together), and ~100px more: iOS
+     Safari's toolbar floats OVER the bottom of the page rather than shrinking the viewport.
+     The caption follows below the fold. The drag / double-click hint is mouse vocabulary — on
+     touch the jump buttons and "whole trace" are the way in and out — and dropping the
+     "Jump to:" label keeps the three buttons on one row. */
+  @media (max-width: 640px) {
+    .premise { padding: 8px 8px 8px; margin-bottom: 16px; }
+    .trace { height: clamp(170px, calc(100dvh - 360px), 460px); }
+    .hint, .jump-label { display: none; }
+    .controls { margin-top: 6px; justify-content: center; }
+  }
 </style>
