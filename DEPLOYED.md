@@ -5,10 +5,10 @@ this disagrees with the live site, trust the site and re-run the deploy.
 
 | | |
 |---|---|
-| **Deployed at** | 2026-12-15 12:07 UTC |
-| **Commit** | `e14c236` — Merge pull request #23 from syncytium2/phone-figure-first |
-| **Bundle** | `assets/index-CDWwg8zX.js` |
-| **Worker version** | `8a736b3f-4127-4040-9cde-82f304a8b24b` |
+| **Deployed at** | 2026-12-15 12:46 UTC |
+| **Commit** | `d9ea7cd` — Merge pull request #25 from syncytium2/touch-zoom |
+| **Bundle** | `assets/index-w9OtSLe-.js` |
+| **Worker version** | `74a4a8a2-61e9-456a-9407-a3eaec18aef4` |
 | **Live** | https://kernel.tonydefazio.com · https://colonel-kernel.tonydefazio.workers.dev |
 
 Verified at deploy time: core tests pass, CSP present in the shipped HTML and on
