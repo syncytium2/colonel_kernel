@@ -142,7 +142,8 @@
   </div>
 
   <div class="controls">
-    <span class="hint">Drag either band to zoom · double-click to reset</span>
+    <span class="hint mouse">Drag either band to zoom · double-click to reset</span>
+    <span class="hint touch">Pinch to zoom · swipe to pan · double-tap to reset</span>
     <span class="jump">
       <span class="jump-label">Jump to:</span>
       {#each jumps as j}
@@ -210,6 +211,13 @@
     color: var(--text);
   }
   .hint { font-weight: 500; }
+  /* The hint names the gestures this device has: mouse vocabulary where there is a fine
+     pointer that can hover, touch vocabulary everywhere else (HHhero does the same). */
+  .hint.touch { display: none; }
+  @media not ((hover: hover) and (pointer: fine)) {
+    .hint.mouse { display: none; }
+    .hint.touch { display: inline; }
+  }
   .jump { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
   .jump button {
     font: inherit;
@@ -258,13 +266,17 @@
      no scrolling. The trace takes what the viewport leaves after the nav (~85px), the card
      chrome, the raster and one row of jump buttons (~175px together), and ~100px more: iOS
      Safari's toolbar floats OVER the bottom of the page rather than shrinking the viewport.
-     The caption follows below the fold. The drag / double-click hint is mouse vocabulary — on
-     touch the jump buttons and "whole trace" are the way in and out — and dropping the
-     "Jump to:" label keeps the three buttons on one row. */
+     The caption follows below the fold. The hint gets a centred line of its own (on touch it
+     reads pinch / swipe / double-tap, above), and dropping the "Jump to:" label keeps the three
+     buttons on one row. */
   @media (max-width: 640px) {
     .premise { padding: 8px 8px 8px; margin-bottom: 16px; }
-    .trace { height: clamp(170px, calc(100dvh - 360px), 460px); }
-    .hint, .jump-label { display: none; }
+    /* 380 = the 360 budgeted for nav, card, raster, jump row and Safari's floating toolbar,
+       plus the one-line touch hint. */
+    .trace { height: clamp(170px, calc(100dvh - 380px), 460px); }
+    .jump-label { display: none; }
+    .jump { justify-content: center; }
+    .hint { width: 100%; text-align: center; font-size: 12px; }
     .controls { margin-top: 6px; justify-content: center; }
   }
 </style>
