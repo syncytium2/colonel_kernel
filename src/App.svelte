@@ -608,6 +608,9 @@
 <style>
   .appmain {
     height: 100vh;
+    /* iOS Safari counts its own toolbar inside 100vh, so a 100vh page hides its bottom under
+       it. dvh is the visible height; browsers without it keep the line above. */
+    height: 100dvh;
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
@@ -673,6 +676,28 @@
   .navfoldbtn {
     font-family: var(--mono) !important;
     font-size: 13px !important;
+  }
+  /* Phone: the nav is one compact row that scrolls sideways, instead of four buttons wrapping
+     to three lines each and taking a third of the screen before any content (2026-12-15).
+     The width toggle goes: there is no width to choose on a phone. */
+  @media (max-width: 640px) {
+    .appmain {
+      padding: 10px 12px;
+      gap: 8px;
+    }
+    .tabs {
+      overflow-x: auto;
+      scrollbar-width: none;
+      gap: 5px;
+    }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tabs button {
+      flex: none;
+      white-space: nowrap;
+      font-size: 13px;
+      padding: 5px 10px;
+    }
+    .widthbtn { display: none; }
   }
   .navunfold {
     align-self: flex-end; /* on the right, with the other fold controls */
