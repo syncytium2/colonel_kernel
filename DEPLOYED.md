@@ -5,10 +5,10 @@ this disagrees with the live site, trust the site and re-run the deploy.
 
 | | |
 |---|---|
-| **Deployed at** | 2026-12-14 17:32 UTC |
-| **Commit** | `de927d3` — Merge pull request #19 from syncytium2/zenodo-doi |
-| **Bundle** | `assets/index-DYjm6vvg.js` |
-| **Worker version** | `563cf989-e757-4233-ae51-e21378ede756` |
+| **Deployed at** | 2026-12-15 02:10 UTC |
+| **Commit** | `a327bbe` — Merge pull request #21 from syncytium2/theme-monitor-aware |
+| **Bundle** | `assets/index-B4wJjj6i.js` |
+| **Worker version** | `4713e9f5-7e13-409d-acea-d78ca42ec2ef` |
 | **Live** | https://kernel.tonydefazio.com · https://colonel-kernel.tonydefazio.workers.dev |
 
 Verified at deploy time: core tests pass, CSP present in the shipped HTML and on
