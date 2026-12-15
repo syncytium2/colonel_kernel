@@ -3,6 +3,7 @@
   import uPlot from 'uplot';
   import 'uplot/dist/uPlot.min.css';
   import { onDisplayChange } from './display-watch.js';
+  import { pinchView, isFull } from './core/zoom.js';
 
   // Min pointer travel (px) that counts as a zoom-drag rather than a click. Shared
   // by uPlot's drag.dist (when a select begins) and the click-vs-drag split on
@@ -449,6 +450,74 @@
       window.addEventListener('mouseup', onUp);
     }
 
+    // TOUCH zoom (2026-12-15; the approach and arithmetic are HHhero's, core/zoom.js). uPlot
+    // listens only to the mouse, so on a phone every gesture fell through to the page. Here two
+    // fingers pinch the x-range about their midpoint, one finger pans it once zoomed, and a
+    // double-tap returns to the whole range. Everything is emitted through onZoom, exactly
+    // like a mouse drag, so co-registered bands follow through the parent's xRange.
+    //
+    // touch-action: pan-y, not none: a vertical swipe still scrolls the PAGE. On a phone the
+    // figure fills the first screen, and with `none` there would be nowhere left to put a
+    // finger to scroll past it. Horizontal drags and pinches are the plot's; the browser's own
+    // pinch-zoom and double-tap-zoom are off over the plot.
+    let tDown = null, tMove = null, tUp = null;
+    if (zoomable && onZoom && !editable) {
+      wrap.style.touchAction = 'pan-y';
+      const pts = new Map(); // pointerId → clientX
+      let g = null; // { view0, f0, d0 }
+      let tap = null, lastTap = 0;
+      const fullRange = () => [xs[0], xs[xs.length - 1]];
+      // ~20 samples or a thousandth of the record, whichever is wider: never a blank window.
+      const minSpan = () => {
+        const f = fullRange(), dt = xs.length > 1 ? (f[1] - f[0]) / (xs.length - 1) : 1;
+        return Math.max(20 * dt, (f[1] - f[0]) / 1000);
+      };
+      const viewNow = () => (plot && plot.scales.x.min != null ? [plot.scales.x.min, plot.scales.x.max] : fullRange());
+      const frac = (cx) => {
+        const r = plot.over.getBoundingClientRect();
+        return r.width ? (cx - r.left) / r.width : 0.5;
+      };
+      const start = () => {
+        const v = [...pts.values()];
+        const mid = v.reduce((s, x) => s + x, 0) / v.length;
+        g = { view0: viewNow(), f0: frac(mid), d0: v.length > 1 ? Math.abs(v[0] - v[1]) || 1 : 1 };
+      };
+      const emit = (v) => (isFull(v, fullRange()) ? onZoom(null) : onZoom(v[0], v[1]));
+      tDown = (e) => {
+        if (e.pointerType === 'mouse') return; // the mouse keeps uPlot's drag-select
+        pts.set(e.pointerId, e.clientX);
+        tap = pts.size === 1 ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null; // 2 fingers: not a tap
+        start();
+      };
+      tMove = (e) => {
+        if (!pts.has(e.pointerId) || !g) return;
+        pts.set(e.pointerId, e.clientX);
+        const v = [...pts.values()];
+        const mid = v.reduce((s, x) => s + x, 0) / v.length;
+        const ratio = v.length > 1 ? (Math.abs(v[0] - v[1]) || 1) / g.d0 : 1;
+        emit(pinchView(g.view0, fullRange(), g.f0, frac(mid), ratio, minSpan()));
+      };
+      tUp = (e) => {
+        if (!pts.has(e.pointerId)) return;
+        pts.delete(e.pointerId);
+        if (pts.size) { start(); return; } // one finger lifted from a pinch: carry on as a pan
+        g = null;
+        // A tap barely moves and is short; two within DBLCLICK_MS reset to the whole range.
+        if (e.type === 'pointerup' && tap && e.timeStamp - tap.t < 300 &&
+            Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 10) {
+          if (lastTap && e.timeStamp - lastTap < DBLCLICK_MS) { lastTap = 0; onZoom(null); }
+          else lastTap = e.timeStamp;
+        }
+        tap = null;
+      };
+      // On the wrapper, not plot.over: the plot is rebuilt on a scheme or monitor change and
+      // listeners on the wrapper survive that.
+      wrap.addEventListener('pointerdown', tDown);
+      wrap.addEventListener('pointermove', tMove);
+      wrap.addEventListener('pointerup', tUp);
+      wrap.addEventListener('pointercancel', tUp); // the browser took the gesture (a vertical scroll)
+    }
+
     // EDIT mode: own the pointer for spike add/remove/move. Click empty → add;
     // shift-click the nearest within editHitPx → remove; drag one → move. All emit
     // DATA-time (snapped to editSnapDt). Reads the live spikeTimesForEdit each event.
@@ -525,6 +594,12 @@
       if (clickTimer) clearTimeout(clickTimer);
       if (onDown) wrap.removeEventListener('mousedown', onDown);
       if (onUp) window.removeEventListener('mouseup', onUp);
+      if (tDown) {
+        wrap.removeEventListener('pointerdown', tDown);
+        wrap.removeEventListener('pointermove', tMove);
+        wrap.removeEventListener('pointerup', tUp);
+        wrap.removeEventListener('pointercancel', tUp);
+      }
       if (editDown) plot.over.removeEventListener('mousedown', editDown);
       if (editMove) window.removeEventListener('mousemove', editMove);
       if (editUp) window.removeEventListener('mouseup', editUp);

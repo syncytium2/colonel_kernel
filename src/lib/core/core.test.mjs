@@ -1163,6 +1163,24 @@ function round2(v) {
   return Math.round(v * 100) / 100;
 }
 
+// --- touch zoom arithmetic (zoom.js, ported from HHhero) ---------------------
+{
+  const { clampView, pinchView, isFull } = await import('./zoom.js');
+  const full = [0, 100];
+  const near = (a, b) => Math.abs(a[0] - b[0]) < 1e-9 && Math.abs(a[1] - b[1]) < 1e-9;
+  ok('zoom: clamp keeps a view inside the full range', near(clampView([-10, 20], full, 1), [0, 30]));
+  ok('zoom: clamp never wider than the full range', near(clampView([-50, 150], full, 1), [0, 100]));
+  ok('zoom: clamp never narrower than minSpan', near(clampView([40, 40.1], full, 2), [40, 42]));
+  ok('zoom: pinch 2x about the middle halves the span around it',
+    near(pinchView(full, full, 0.5, 0.5, 2, 1), [25, 75]));
+  ok('zoom: pinch keeps the point under the fingers under them',
+    near(pinchView(full, full, 0.2, 0.2, 4, 1), [15, 40]));
+  ok('zoom: one-finger pan (ratio 1) shifts the view by the finger travel',
+    near(pinchView([20, 40], full, 0.5, 0.25, 1, 1), [25, 45]));
+  ok('zoom: a pan at full range goes nowhere', near(pinchView(full, full, 0.2, 0.8, 1, 1), full));
+  ok('zoom: pinching out past full stops at full', isFull(pinchView([20, 40], full, 0.5, 0.5, 0.01, 1), full));
+}
+
 // --- summary ----------------------------------------------------------------
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
