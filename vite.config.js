@@ -6,6 +6,7 @@ import { appendFileSync, existsSync, readdirSync, readFileSync, statSync, writeF
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { VERDICT_FILE, VERDICT_HEADER, verdictLine } from './src/lib/lab/verdicts.js'
+import { studyOf, regionNamesFromTail } from './src/lib/lab/studies.js'
 import { indexEntry } from './src/lib/review/model.js'
 const REVIEW_LOG = 'jsmlspike_review.jsonl'
 
@@ -96,15 +97,21 @@ const LAB_RAW_RE = /\.klab\.json$/i
 
 function labRecordingsOnServe() {
   const here = path.dirname(fileURLToPath(import.meta.url))
+  // CK_LAB_RAW_DIR may name several folders, separated by the platform's path-list separator
+  // (';' on Windows), so one viewer can hold more than one study (Tony, 2026-12-15). A file is
+  // still served by basename: the first folder listing a name wins, and a later duplicate is
+  // reported, never served.
+  const rawDirs = (process.env.CK_LAB_RAW_DIR ?? '')
+    .split(path.delimiter)
+    .map((d) => d.trim())
+    .filter(Boolean)
+    .map((d) => path.resolve(d))
+  if (!rawDirs.length) rawDirs.push(path.join(here, LAB_DIR))
+  const rawLabel = process.env.CK_LAB_RAW_DIR
+    ? rawDirs.length > 1 ? `CK_LAB_RAW_DIR (${rawDirs.length} folders)` : 'CK_LAB_RAW_DIR'
+    : LAB_DIR
   const sources = [
     { list: '/__lab/recordings', file: '/__lab/file', dir: path.join(here, LAB_DIR), label: LAB_DIR, re: LAB_RE },
-    {
-      list: '/__lab/raw-recordings',
-      file: '/__lab/raw-file',
-      dir: process.env.CK_LAB_RAW_DIR ? path.resolve(process.env.CK_LAB_RAW_DIR) : path.join(here, LAB_DIR),
-      label: process.env.CK_LAB_RAW_DIR ? 'CK_LAB_RAW_DIR' : LAB_DIR,
-      re: LAB_RAW_RE,
-    },
   ]
 
   function list(src) {
@@ -113,6 +120,78 @@ function labRecordingsOnServe() {
     } catch {
       return null // folder absent — a clone without local data is not an error
     }
+  }
+
+  // name -> folder, over every raw folder. Missing folders are skipped; `missing` only when
+  // none of them can be listed.
+  function listRaw() {
+    const where = new Map()
+    const duplicates = []
+    let any = false
+    for (const dir of rawDirs) {
+      const files = list({ dir, re: LAB_RAW_RE })
+      if (files === null) continue
+      any = true
+      for (const f of files) {
+        if (where.has(f)) duplicates.push(`${f} (in ${where.get(f)} and ${dir})`)
+        else where.set(f, dir)
+      }
+    }
+    return { where, duplicates, missing: !any }
+  }
+
+  // Bytes from a file's head or tail, for listing without parsing it.
+  function readPart(full, n, fromEnd) {
+    const fd = openSync(full, 'r')
+    try {
+      const size = statSync(full).size
+      const len = Math.min(n, size)
+      const buf = Buffer.alloc(len)
+      const got = readSync(fd, buf, 0, len, fromEnd ? size - len : 0)
+      return buf.toString('utf8', 0, got)
+    } finally {
+      closeSync(fd)
+    }
+  }
+  // The study is read from the file's regions (studies.js), cached on the file's size and time.
+  const studyCache = new Map()
+  function studyOfFile(full) {
+    const st = statSync(full)
+    const stamp = `${st.size}:${st.mtimeMs}`
+    const hit = studyCache.get(full)
+    if (hit?.stamp === stamp) return hit.study
+    let names = regionNamesFromTail(readPart(full, 65536, true))
+    if (!names) {
+      try {
+        names = (JSON.parse(readFileSync(full, 'utf8')).regions ?? []).map((g) => g.name)
+      } catch {
+        names = []
+      }
+    }
+    const study = studyOf(names)
+    studyCache.set(full, { stamp, study })
+    return study
+  }
+
+  // The review log lives beside the recordings, one per folder. Reading merges every folder's
+  // log under one header; a log with another header is left out and named.
+  function readLogs() {
+    let body = ''
+    const skipped = []
+    for (const dir of rawDirs) {
+      const p = path.join(dir, VERDICT_FILE)
+      if (!existsSync(p)) continue
+      const text = readFileSync(p, 'utf8')
+      const nl = text.indexOf('\n')
+      if (text.slice(0, nl < 0 ? text.length : nl).replace(/\r$/, '') !== VERDICT_HEADER) {
+        skipped.push(p)
+        continue
+      }
+      if (nl >= 0) body += text.slice(nl + 1)
+      if (body && !body.endsWith('\n')) body += '\n'
+    }
+    if (skipped.length) console.warn(`lab: ${VERDICT_FILE} with another header, not read: ${skipped.join(', ')}`)
+    return body ? VERDICT_HEADER + '\n' + body : ''
   }
 
   return {
@@ -141,16 +220,13 @@ function labRecordingsOnServe() {
         res.end(h.digest('hex'))
       })
 
-      const rawDir = sources[1].dir
-      const logPath = path.join(rawDir, VERDICT_FILE)
-      const readLog = () => (existsSync(logPath) ? readFileSync(logPath, 'utf8') : '')
       server.middlewares.use('/__lab/raw-verdicts', (req, res) => {
         const reply = (code, body) => {
           res.statusCode = code
           res.setHeader('Content-Type', 'text/plain; charset=utf-8')
           res.end(body)
         }
-        if (req.method === 'GET') return reply(200, readLog())
+        if (req.method === 'GET') return reply(200, readLogs())
         if (req.method !== 'POST') return reply(405, 'GET or POST')
         let body = ''
         req.on('data', (c) => {
@@ -159,42 +235,63 @@ function labRecordingsOnServe() {
         })
         req.on('end', () => {
           try {
+            const v = JSON.parse(body)
+            // Written into the folder that holds the recording, so each study's log stays with
+            // its export.
+            const rawDir = listRaw().where.get(`${v.slice_id}.klab.json`) ?? (rawDirs.length === 1 ? rawDirs[0] : null)
+            if (!rawDir) throw new Error(`no ${v.slice_id}.klab.json in the recordings folders; not written`)
             if (!existsSync(rawDir)) throw new Error('the lab recordings folder does not exist')
-            const line = verdictLine({ ...JSON.parse(body), time_utc: new Date().toISOString() })
-            const before = readLog()
+            const logPath = path.join(rawDir, VERDICT_FILE)
+            const line = verdictLine({ ...v, time_utc: new Date().toISOString() })
+            const before = existsSync(logPath) ? readFileSync(logPath, 'utf8') : ''
             if (before && before.split('\n')[0] !== VERDICT_HEADER) {
-              throw new Error(VERDICT_FILE + ' exists with another header; not written')
+              throw new Error(logPath + ' exists with another header; not written')
             }
             if (!before) writeFileSync(logPath, VERDICT_HEADER + '\n', { flag: 'wx' })
             appendFileSync(logPath, line + '\n')
-            const after = readLog()
-            if (!after.endsWith(line + '\n')) throw new Error('written, but the line did not read back')
-            reply(200, after)
+            if (!readFileSync(logPath, 'utf8').endsWith(line + '\n')) throw new Error('written, but the line did not read back')
+            reply(200, readLogs())
           } catch (e) {
             reply(400, String(e?.message ?? e))
           }
         })
       })
 
+      // The lab recordings with raw fluorescence: every file in every folder, with the cohort
+      // text from the head of the file (the picker can group on it) and the study (studies.js).
+      server.middlewares.use('/__lab/raw-recordings', (_req, res) => {
+        const { where, duplicates, missing } = listRaw()
+        const files = [...where.keys()].sort()
+        const cohorts = {}
+        const studies = {}
+        for (const f of files) {
+          const full = path.join(where.get(f), f)
+          cohorts[f] = /"cohort":"([^"]*)"/.exec(readPart(full, 2048, false))?.[1] ?? ''
+          studies[f] = studyOfFile(full)
+        }
+        res.setHeader('Content-Type', 'application/json')
+        res.end(JSON.stringify({ dir: rawLabel, dirs: rawDirs, files, missing, cohorts, studies, duplicates }))
+      })
+      server.middlewares.use('/__lab/raw-file', (req, res) => {
+        // Serve BY BASENAME out of the listing only. Never join user input onto the path.
+        const name = path.basename(new URL(req.url, 'http://lab').searchParams.get('name') || '')
+        const dir = listRaw().where.get(name)
+        if (!dir) {
+          res.statusCode = 404
+          res.end('not in ' + rawLabel)
+          return
+        }
+        const full = path.join(dir, name)
+        res.setHeader('Content-Type', 'application/octet-stream')
+        res.setHeader('Content-Length', statSync(full).size)
+        res.end(readFileSync(full))
+      })
+
       for (const src of sources) {
         server.middlewares.use(src.list, (_req, res) => {
           const files = list(src)
-          // The cohort text of each recording, from the head of the file, so the picker can group them.
-          const cohorts = {}
-          if (src.re === LAB_RAW_RE) {
-            for (const f of files ?? []) {
-              const fd = openSync(path.join(src.dir, f), 'r')
-              try {
-                const buf = Buffer.alloc(2048)
-                const n = readSync(fd, buf, 0, buf.length, 0)
-                cohorts[f] = /"cohort":"([^"]*)"/.exec(buf.toString('utf8', 0, n))?.[1] ?? ''
-              } finally {
-                closeSync(fd)
-              }
-            }
-          }
           res.setHeader('Content-Type', 'application/json')
-          res.end(JSON.stringify({ dir: src.label, files: files ?? [], missing: files === null, cohorts }))
+          res.end(JSON.stringify({ dir: src.label, files: files ?? [], missing: files === null }))
         })
 
         server.middlewares.use(src.file, (req, res) => {

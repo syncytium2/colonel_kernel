@@ -20,6 +20,7 @@
   import { riseCrossingLag, indexAtLag } from './timing.js';
   import KernelFit from './KernelFit.svelte';
   import BusyOverlay from './BusyOverlay.svelte';
+  import { STUDIES } from './studies.js';
   import { getSaved, putSaved, countSaved, clearSaved, sha256Hex, resultKey } from './resultStore.js';
 
   const scheme = typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
@@ -79,6 +80,14 @@
   }
   let rows = $state([]); // { name, sliceId, rois:[label], targetIndex, roiIndex, loadError }
   let dirLabel = $state('');
+  // One study at a time (Tony, 2026-12-15: "select by study senk, ttx, apv-cnqx then gz"; studies.js).
+  // Only the chosen study's files are read, so picking one does not load every export.
+  let listing = $state.raw(null); // { files, studies, duplicates }
+  let study = $state('');
+  const studyChoices = $derived(
+    listing ? STUDIES.map((s) => ({ ...s, n: listing.files.filter((f) => listing.studies[f] === s.id).length })).filter((s) => s.n) : [],
+  );
+  let loadToken = 0;
   let listError = $state(null);
   let loading = $state('');
 
@@ -130,13 +139,33 @@
       const j = await (await fetch('/__lab/raw-recordings')).json();
       dirLabel = j.dir;
       if (j.missing) throw new Error(`no recordings folder (${j.dir || 'CK_LAB_RAW_DIR not set'})`);
-      rows = j.files.map((name) => ({ name, sliceId: name.replace(/\.klab\.json$/i, ''), rois: [], targetIndex: null, roiIndex: 0, loadError: null, loaded: false }));
+      listing = { files: j.files, studies: j.studies ?? {}, duplicates: j.duplicates ?? [] };
     } catch (e) {
       listError = String(e?.message ?? e);
       return;
     }
+    // A folder holding one study opens on it; with more, nothing is read until one is picked.
+    if (studyChoices.length === 1) await loadStudy(studyChoices[0].id);
+  }
+
+  async function loadStudy(id) {
+    const token = ++loadToken;
+    study = id;
+    focusRow = '';
+    fitOpen = '';
+    if (scaleFrom !== OWN && scaleFrom !== '') scaleFrom = OWN;
+    const names = listing.files.filter((f) => listing.studies[f] === id);
+    // Parsed recordings are large: keep only this study's.
+    for (const n of [...recs.keys()]) if (!names.includes(n)) recs.delete(n);
+    rows = names.map((name) => ({ name, sliceId: name.replace(/\.klab\.json$/i, ''), rois: [], targetIndex: null, roiIndex: 0, loadError: null, loaded: false }));
     for (let k = 0; k < rows.length; k++) {
+      if (token !== loadToken) return; // another study was picked
       const name = rows[k].name;
+      if (recs.has(name)) {
+        const rec = recs.get(name);
+        rows[k] = { ...rows[k], sliceId: rec.sliceId, rois: rec.rois.map((x) => x.label), targetIndex: rec.targetIndex, roiIndex: rec.targetIndex ?? 0, loaded: true };
+        continue;
+      }
       loading = `reading ${rows[k].sliceId}`;
       progress = { done: k, total: rows.length };
       try {
@@ -145,9 +174,11 @@
         const text = await r.text();
         fileSha.set(name, await sha256Hex(text));
         const rec = await parseLabRecording(text);
+        if (token !== loadToken) return;
         recs.set(name, rec);
         rows[k] = { ...rows[k], sliceId: rec.sliceId, rois: rec.rois.map((x) => x.label), targetIndex: rec.targetIndex, roiIndex: rec.targetIndex ?? 0, loaded: true };
       } catch (e) {
+        if (token !== loadToken) return;
         rows[k] = { ...rows[k], loadError: String(e?.message ?? e), loaded: true };
       }
     }
@@ -448,6 +479,14 @@
   <header class="bar">
     <div class="titlerow">
       <h2>Kernel review</h2>
+      {#if studyChoices.length > 1}
+        <label class="study">study
+          <select value={study} onchange={(e) => loadStudy(e.currentTarget.value)}>
+            {#if !study}<option value="">pick a study…</option>{/if}
+            {#each studyChoices as s (s.id)}<option value={s.id}>{s.label} ({s.n})</option>{/each}
+          </select>
+        </label>
+      {/if}
       {#if reusedCount && !loading}<span class="savednote">{reusedCount} row{reusedCount === 1 ? '' : 's'} from saved results</span>{/if}
       {#if loading || computing}<span class="busy">{loading || computing}…</span><BusyOverlay text={loading || computing} done={progress?.done} total={progress?.total} />{/if}
       {#if focusRow}
@@ -509,6 +548,8 @@
     {/if}
   </header>
   {#if listError}<p class="err">{listError}</p>{/if}
+  {#if listing?.duplicates.length}<p class="err">same file name in two folders, first one used: {listing.duplicates.join('; ')}</p>{/if}
+  {#if listing && !study && studyChoices.length > 1}<p class="empty">Pick a study. Only its recordings are read.</p>{/if}
 
   <div class="grid">
     <div class="colhead">Recovered kernel, {METHODS.find((m) => m.id === method).label}<span class="zflag" title={ZERO_HELP}>{zeroPre ? 'ZEROED: −1 to −0.3 s mean subtracted' : 'RAW: not zeroed'}</span>{windowName === OVERLAY ? '; regions superimposed, one extraction (the top one ticked), spikes per region in the table' : ''}{scaleFrom === OWN && !yManual ? '; amplitude axes DIFFER between rows' : ''}</div>
@@ -640,6 +681,8 @@
   .swatch { display: inline-block; flex: none; width: 18px; height: 0; border-top: 3px solid var(--c); vertical-align: middle; }
   .busy { font-style: italic; font-size: 12.5px; }
   .where { font: 11px var(--mono); color: var(--text); }
+  .study { font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
+  .empty { margin: 12px 0; }
   .note { font-size: 12.5px; margin: 2px 0; }
   .err { color: #b00020; margin: 0; }
   @media (prefers-color-scheme: dark) { .err { color: #ff8a8a; } }

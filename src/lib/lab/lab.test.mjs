@@ -13,6 +13,7 @@ import { nextPow2, finiteSupportMasked, deconvolveCircular, extractSymmetric } f
 import { gridFromTimeColumn } from '../core/timebase.js';
 import { verdictLine, parseVerdicts, currentVerdict, verdictKey, isStale, VERDICT_HEADER } from './verdicts.js';
 import { riseCrossingLag, indexAtLag } from './timing.js';
+import { studyOf, regionNamesFromTail, STUDIES } from './studies.js';
 import { anchorOffset, fitKernel, responseFractionAt } from './kernelfit.js';
 
 let passed = 0;
@@ -382,6 +383,19 @@ console.log('kernel clean and fit');
   ok(responseFractionAt(biased, 4, dt) > 0.05, 'the warning quantity is above its threshold there');
   const lim = fitKernel(lags, lags.map((l) => (l >= 0 ? 0.01 : 0)), { fitOffset: false });
   ok(lim.atBound.includes('tau'), 'a flat response is reported at the tau limit');
+}
+
+// ---- studies (studies.js): the study is the first treatment after baseline ----
+{
+  ok(studyOf(['baseline', 'senktide', 'high K+']) === 'senk', 'senktide second -> senk');
+  ok(studyOf(['baseline', 'TTX', 'senktide']) === 'ttx', 'senktide on top of TTX is a TTX file');
+  ok(studyOf(['baseline', 'TTX', 'wash', 'high K+']) === 'ttx', 'TTX second -> ttx');
+  ok(studyOf(['baseline', 'APV+CNQX', 'gabazine', 'high K+']) === 'apv-cnqx-gz', 'APV+CNQX second -> apv-cnqx-gz');
+  ok(studyOf(['baseline']) === 'other' && studyOf([]) === 'other', 'no treatment -> other');
+  ok(STUDIES.map((x) => x.id).join() === 'senk,ttx,apv-cnqx-gz,other', 'picker order: senk, ttx, apv-cnqx-gz');
+  const tail = String.raw`AAAA"],"regions":[{"name":"baseline","start_s":0,"end_s":1740},{"name":"high K+ \"x\"","start_s":1740}],"cleaning":[{"name":"not a region"}]}`;
+  ok(JSON.stringify(regionNamesFromTail(tail)) === JSON.stringify(['baseline', 'high K+ "x"']), 'region names read from a file tail, escapes decoded', JSON.stringify(regionNamesFromTail(tail)));
+  ok(regionNamesFromTail('"spikes":[1,2]') === null, 'no regions in the tail -> null');
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
