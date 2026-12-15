@@ -58,7 +58,7 @@
   // 30 s decay swallowed a later spike burst that rides on that tail, which read as if those
   // spikes belonged to the unexplained event — the opposite of the claim. The narrow band
   // marks where it STARTS, which is where "no spike caused this" is actually shown.
-  const SHADE = 'rgba(240, 168, 0, 0.17)';
+  const SHADE = 'var(--shade-event)'; // app.css; resolved per draw, so it follows the scheme
   const regions = sim.independentEvents.map((e) => ({
     x0: e.atS - 3,
     x1: e.atS + 9,

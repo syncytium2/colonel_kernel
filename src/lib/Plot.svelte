@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import uPlot from 'uplot';
   import 'uplot/dist/uPlot.min.css';
+  import { onDisplayChange } from './display-watch.js';
 
   // Min pointer travel (px) that counts as a zoom-drag rather than a click. Shared
   // by uPlot's drag.dist (when a select begins) and the click-vs-drag split on
@@ -96,10 +97,11 @@
     // When set it REPLACES the ys/ys2 path. The series COUNT is fixed at init, so the parent
     // remounts (via {#key}) when the count changes. Off by default — only the kernel band uses it.
     seriesList = null,
-    // Axis ink and grid colour (tick labels, axis titles, tick marks; grid lines). Null keeps
-    // uPlot's defaults, which are black on a faint black grid: every existing plot passes
-    // nothing and is unchanged. The lab page (ADR-0053) passes theme variables so its axes
-    // stay readable when the system colour scheme is dark.
+    // Axis ink and grid colour (tick labels, axis titles, tick marks; grid lines). Null means
+    // the theme's --axis-ink / --axis-grid (app.css), which match uPlot's black-on-faint-black
+    // in light mode and switch to light-on-dark with the system scheme. uPlot's own defaults
+    // are black in BOTH schemes, which left every public tab's axes near-invisible in dark
+    // mode (2026-12-14). The lab page (ADR-0053) passes its own theme variables.
     axisColor = null,
     gridColor = null,
     // Lab review page (Tony, 2026-11-20: "keep the zero line for x and y, but kill the rest").
@@ -173,12 +175,12 @@
   }
 
   function axisInk() {
-    const ink = {};
-    if (axisColor) {
-      ink.stroke = resolveColor(axisColor);
-      ink.ticks = { stroke: resolveColor(gridColor ?? axisColor) };
-    }
-    if (gridColor) ink.grid = { stroke: resolveColor(gridColor) };
+    const lines = resolveColor(gridColor ?? 'var(--axis-grid)');
+    const ink = {
+      stroke: resolveColor(axisColor ?? 'var(--axis-ink)'),
+      ticks: { stroke: lines },
+      grid: { stroke: lines },
+    };
     if (!grid) ink.grid = { show: false };
     return ink;
   }
@@ -210,7 +212,7 @@
         const left = Math.max(u.bbox.left, Math.min(xa, xb));
         const right = Math.min(u.bbox.left + u.bbox.width, Math.max(xa, xb));
         if (right <= left) continue;
-        ctx.fillStyle = r.color;
+        ctx.fillStyle = resolveColor(r.color);
         ctx.fillRect(left, u.bbox.top, right - left, u.bbox.height);
       }
       ctx.restore();
@@ -498,7 +500,27 @@
       window.addEventListener('mouseup', editUp);
     }
 
+    // Colours and canvas font sizes are resolved once, in makeOpts. When the OS flips light/dark
+    // or the window moves to a monitor with a different pixel ratio, rebuild so the plot follows.
+    // A zoom the parent does not own (no xRange) is carried across rather than snapping to full.
+    const rebuild = () => {
+      if (!plot) return;
+      const x = plot.scales?.x;
+      const keepX = !xRange && x && x.min != null ? { min: x.min, max: x.max } : null;
+      if (editDown) plot.over.removeEventListener('mousedown', editDown);
+      plot.destroy();
+      plot = new uPlot(makeOpts(lastWidth, lastHeight), plotData(), wrap);
+      pinScale();
+      if (keepX) plot.setScale('x', keepX);
+      if (editDown) {
+        plot.over.style.cursor = 'crosshair';
+        plot.over.addEventListener('mousedown', editDown);
+      }
+    };
+    const stopWatch = onDisplayChange(rebuild);
+
     return () => {
+      stopWatch();
       ro.disconnect();
       if (clickTimer) clearTimeout(clickTimer);
       if (onDown) wrap.removeEventListener('mousedown', onDown);
