@@ -13,7 +13,7 @@ import { nextPow2, finiteSupportMasked, deconvolveCircular, extractSymmetric } f
 import { gridFromTimeColumn } from '../core/timebase.js';
 import { verdictLine, parseVerdicts, currentVerdict, verdictKey, isStale, VERDICT_HEADER } from './verdicts.js';
 import { riseCrossingLag, indexAtLag } from './timing.js';
-import { studyOf, regionNamesFromTail, STUDIES } from './studies.js';
+import { studyOf, regionNamesFromTail, STUDIES, keyedRecording } from './studies.js';
 import { anchorOffset, fitKernel, responseFractionAt } from './kernelfit.js';
 
 let passed = 0;
@@ -396,6 +396,13 @@ console.log('kernel clean and fit');
   const tail = String.raw`AAAA"],"regions":[{"name":"baseline","start_s":0,"end_s":1740},{"name":"high K+ \"x\"","start_s":1740}],"cleaning":[{"name":"not a region"}]}`;
   ok(JSON.stringify(regionNamesFromTail(tail)) === JSON.stringify(['baseline', 'high K+ "x"']), 'region names read from a file tail, escapes decoded', JSON.stringify(regionNamesFromTail(tail)));
   ok(regionNamesFromTail('"spikes":[1,2]') === null, 'no regions in the tail -> null');
+  const R = (...n) => ({ regions: n.map((name, i) => ({ name, startS: i * 10, endS: i * 10 + 10 })) });
+  const k1 = keyedRecording(R('baseline', 'TTX', 'wash', 'high K+'));
+  ok(k1.keyed && k1.regions.map((r) => r.name).join() === 'baseline,TTX', 'TTX file: baseline and treat1 only');
+  const k2 = keyedRecording(R('baseline', 'senktide', 'high K+'));
+  ok(k2.keyed && k2.regions.map((r) => r.name).join() === 'baseline,senktide', 'senk file: baseline and treat1 only');
+  const apv = R('baseline', 'APV+CNQX', 'gabazine', 'high K+');
+  ok(keyedRecording(apv) === apv, 'APV+CNQX -> gabazine file unchanged');
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

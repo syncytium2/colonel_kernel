@@ -20,7 +20,7 @@
   import { riseCrossingLag, indexAtLag } from './timing.js';
   import KernelFit from './KernelFit.svelte';
   import BusyOverlay from './BusyOverlay.svelte';
-  import { STUDIES } from './studies.js';
+  import { STUDIES, keyedRecording } from './studies.js';
   import { getSaved, putSaved, countSaved, clearSaved, sha256Hex, resultKey } from './resultStore.js';
 
   const scheme = typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
@@ -173,7 +173,7 @@
         if (!r.ok) throw new Error(await r.text());
         const text = await r.text();
         fileSha.set(name, await sha256Hex(text));
-        const rec = await parseLabRecording(text);
+        const rec = keyedRecording(await parseLabRecording(text));
         if (token !== loadToken) return;
         recs.set(name, rec);
         rows[k] = { ...rows[k], sliceId: rec.sliceId, rois: rec.rois.map((x) => x.label), targetIndex: rec.targetIndex, roiIndex: rec.targetIndex ?? 0, loaded: true };
@@ -192,12 +192,16 @@
   // without the chosen region says so in its row; nothing is substituted for it.
   const windowNames = $derived.by(() => {
     const names = ['whole recording'];
+    let keyed = true;
     for (const r of rows) {
       const rec = r.loaded && !r.loadError ? recs.get(r.name) : null;
       if (!rec) continue;
+      keyed &&= !!rec.keyed;
       for (const g of rec.regions) if (!names.includes(g.name)) names.push(g.name);
     }
-    if (names.length > 2) names.push(OVERLAY);
+    // senk / TTX: baseline and treat1 only (studies.js), so no whole-recording window.
+    if (keyed && names.length > 1) names.shift();
+    if (names.length > (keyed ? 1 : 2)) names.push(OVERLAY);
     return names;
   });
   const windowOf = (rec) => analysisWindows(rec).find((w, i) => (windowName === 'whole recording' ? i === 0 : i > 0 && w.name.trim().toLowerCase() === windowName.trim().toLowerCase())) ?? null;
@@ -500,7 +504,7 @@
     {#if showSettings}
     <div class="settings">
     <label>window
-      <select bind:value={windowName}>{#each windowNames as n (n)}<option value={n}>{n}</option>{/each}</select>
+      <select bind:value={windowName}>{#each windowNames as n (n)}<option value={n}>{n === OVERLAY && !windowNames.includes('whole recording') ? 'baseline + treat1 superimposed' : n}</option>{/each}</select>
     </label>
     <label>method
       <select bind:value={method}>{#each METHODS as m (m.id)}<option value={m.id}>{m.label}</option>{/each}</select>

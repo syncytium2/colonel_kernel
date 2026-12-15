@@ -34,3 +34,21 @@ export function regionNamesFromTail(tail) {
   if (end < 0) return null;
   return [...tail.slice(i, end).matchAll(/"name":"((?:[^"\\]|\\.)*)"/g)].map((m) => JSON.parse(`"${m[1]}"`));
 }
+
+// In the senk and TTX studies the only keys are baseline and treat1, and treat1 is the study's
+// drug (Tony, 2026-12-15: "the only keys should be baseline and treat1 ... please ignore treat2,3,4").
+// So a recording there keeps its first two regions and nothing else: no later region, and no
+// whole-recording window. The APV+CNQX -> gabazine study is unchanged.
+export const KEYED_STUDIES = new Set(['senk', 'ttx']);
+
+/**
+ * The recording as the pages should see it: for a senk or TTX file, its regions cut to
+ * baseline and treat1 and `keyed` set; any other file unchanged.
+ * @template {{regions: {name: string}[]}} R
+ * @param {R} rec
+ * @returns {R & {keyed?: boolean}}
+ */
+export function keyedRecording(rec) {
+  if (!KEYED_STUDIES.has(studyOf(rec.regions.map((r) => r.name)))) return rec;
+  return { ...rec, regions: rec.regions.slice(0, 2), keyed: true };
+}

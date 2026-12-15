@@ -15,7 +15,7 @@
   import { PENSUB_K } from './extraction.js';
   import { VARIANT_COLORS_LIGHT, VARIANT_COLORS_DARK, METHODS } from './colors.js';
   import { VERDICTS, VERDICT_FILE, parseVerdicts, currentVerdict, verdictKey, isStale } from './verdicts.js';
-  import { STUDIES } from './studies.js';
+  import { STUDIES, keyedRecording } from './studies.js';
 
   // One hue per variant (colors.js), shared with the review page. Plots are keyed on the
   // scheme so a switch redraws them.
@@ -109,7 +109,7 @@
     status = { text: 'checking ' + name, frac: null };
     try {
       await painted();
-      const parsed = await parseLabRecording(text);
+      const parsed = keyedRecording(await parseLabRecording(text));
       result = null; // the old kernel never shows under the new recording's name
       rec = parsed;
       fileName = name;
@@ -543,7 +543,9 @@
         <span>window</span>
         <select bind:value={windowIdx}>
           {#each windows as w, i (i)}
-            <option value={i}>{w.name} ({(w.startS / 60).toFixed(1)}–{(w.endS / 60).toFixed(1)} min)</option>
+            {#if !(rec.keyed && i === 0)}
+              <option value={i}>{w.name} ({(w.startS / 60).toFixed(1)}–{(w.endS / 60).toFixed(1)} min)</option>
+            {/if}
           {/each}
         </select>
       </label>
