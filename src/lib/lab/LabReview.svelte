@@ -20,7 +20,7 @@
   import { riseCrossingLag, indexAtLag } from './timing.js';
   import KernelFit from './KernelFit.svelte';
   import BusyOverlay from './BusyOverlay.svelte';
-  import { STUDIES, KEY_NAMES, keyedRecording, apsInKeys } from './studies.js';
+  import { STUDIES, KEY_NAMES, REVIEW_REGIMES, keyedRecording, apsInKeys } from './studies.js';
   import { getSaved, putSaved, countSaved, clearSaved, sha256Hex, resultKey } from './resultStore.js';
 
   const scheme = typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
@@ -197,6 +197,8 @@
       rows = rows.filter((r) => !silent.has(r.name));
       for (const n of silent) recs.delete(n);
     }
+    // Window names differ by timing ("baseline" on a period, "baseline pairs20" on a window).
+    if (!windowNames.includes(windowName)) windowName = windowNames[0] ?? 'baseline';
     loading = '';
     progress = null;
   }
@@ -219,11 +221,19 @@
     if (names.length > (keyed ? 1 : 2)) names.push(OVERLAY);
     return names;
   });
-  // In a keyed study the picker says which key each region is: "treat1: APV+CNQX".
+  // Which loaded files are on the producer's windows (studies.js REVIEW_REGIMES), and which are on
+  // the bare solution periods because the file carries none; and each window's period.
+  const loadedRecs = $derived(rows.filter((r) => r.loaded && !r.loadError && recs.has(r.name)).map((r) => recs.get(r.name)));
+  const timingOf = $derived(new Set(loadedRecs.filter((x) => x.keyed && x.timing).map((x) => x.timing)));
+  const periodFiles = $derived(loadedRecs.filter((x) => x.keyed && !x.timing).map((x) => x.sliceId));
+  const periodOf = $derived(Object.fromEntries(loadedRecs.flatMap((x) => x.regions.filter((g) => g.period).map((g) => [g.name, g.period]))));
+  // In a keyed study the picker says which key each region is: "treat1: APV+CNQX", or for a
+  // producer's window, which period it sits in: "treat1 pairs20 (in senktide)".
   const windowLabel = (n, i) => {
     if (windowNames.includes('whole recording')) return n;
     const keys = windowNames.filter((x) => x !== OVERLAY).length;
     if (n === OVERLAY) return KEY_NAMES.slice(0, keys).join(' + ') + ' superimposed';
+    if (periodOf[n]) return `${n} (in ${periodOf[n]})`;
     return i === 0 ? n : `${KEY_NAMES[i] ?? 'region ' + (i + 1)}: ${n}`;
   };
   const windowOf = (rec) => analysisWindows(rec).find((w, i) => (windowName === 'whole recording' ? i === 0 : i > 0 && w.name.trim().toLowerCase() === windowName.trim().toLowerCase())) ?? null;
@@ -577,7 +587,8 @@
   {#if listing?.duplicates.length}<p class="err">same file name in two folders, first one used: {listing.duplicates.join('; ')}</p>{/if}
   {#if listing && !study && studyChoices.length > 1}<p class="empty">Pick a study. Only its recordings are read.</p>{/if}
   {#if otherFiles.length}<p class="note">Not reviewed, treat1 is not senktide, TTX or APV+CNQX: {otherFiles.map((f) => f.replace(/\.klab\.json$/i, '')).join(', ')}</p>{/if}
-  {#if noApFiles.length && !loading}<p class="note">Not listed, no AP in baseline, treat1 or treat2: {noApFiles.join(', ')}</p>{/if}
+  {#if noApFiles.length && !loading}<p class="note">Not listed, no AP in baseline, treat1 or treat2{timingOf.size ? ` (${[...timingOf].join(', ')} windows)` : ''}: {noApFiles.join(', ')}</p>{/if}
+  {#if periodFiles.length && !loading}<p class="err">On the solution periods, NO solution delay (the file carries no {REVIEW_REGIMES.join(' or ')} windows): {periodFiles.join(', ')}</p>{/if}
 
   <div class="grid">
     <div class="colhead">Recovered kernel, {METHODS.find((m) => m.id === method).label}<span class="zflag" title={ZERO_HELP}>{zeroPre ? 'ZEROED: −1 to −0.3 s mean subtracted' : 'RAW: not zeroed'}</span>{windowName === OVERLAY ? '; regions superimposed, one extraction (the top one ticked), spikes per region in the table' : ''}{scaleFrom === OWN && !yManual ? '; amplitude axes DIFFER between rows' : ''}</div>

@@ -33,7 +33,8 @@ export function windowIndices(time, startS, endS) {
 export function analysisWindows(rec) {
   const t = rec.time;
   const out = [{ name: 'whole recording', startS: t[0], endS: t[t.length - 1] }];
-  for (const r of rec.regions) out.push({ name: r.name, startS: r.startS, endS: r.endS });
+  // A producer's window (studies.js keyedRecording) carries the period it sits in.
+  for (const r of rec.regions) out.push({ name: r.name, startS: r.startS, endS: r.endS, ...(r.period ? { period: r.period } : {}) });
   return out;
 }
 

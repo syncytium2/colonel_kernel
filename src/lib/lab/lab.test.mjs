@@ -112,6 +112,22 @@ const file = await simulatedLabRecording();
   await refuses(() => { const j = clone(); j.regions[1].start_s = 500; return parseLabRecording(j); }, /overlap/, 'refuses overlapping regions');
   await refuses(() => { const j = clone(); j.dt_nominal_s = 0.2; return parseLabRecording(j); }, /dt_nominal_s/, 'refuses a declared dt that the time column contradicts');
   ok(file.format === LAB_FORMAT, 'format name is stable');
+
+  // regimes (optional): the producer's windows, each inside a period, never named as one.
+  ok(JSON.stringify(rec.regimes) === '{}', 'a file without regimes reads with regimes {}');
+  const withRegimes = () => {
+    const j = clone();
+    const p = j.regions[1];
+    j.regimes = { pairs20: [{ name: 'treat1 pairs20', period: p.name, start_s: p.start_s + 1, end_s: p.end_s, first_frame: 1, last_frame: 2, meets_floor: true, too_short: false, flag: '' }] };
+    return j;
+  };
+  const rr = await parseLabRecording(withRegimes());
+  ok(rr.regimes.pairs20?.[0]?.name === 'treat1 pairs20' && rr.regimes.pairs20[0].period === file.regions[1].name && rr.regimes.pairs20[0].meetsFloor === true, 'regimes are read with name, period and floor');
+  ok(rr.regions.length === rec.regions.length, 'regimes leave the periods as they are');
+  await refuses(() => { const j = withRegimes(); j.regimes.pairs20[0].name = j.regions[0].name; return parseLabRecording(j); }, /period's name/, 'refuses a window named as a period (verdicts are keyed by name)');
+  await refuses(() => { const j = withRegimes(); j.regimes.pairs20[0].period = 'nowhere'; return parseLabRecording(j); }, /not one of the file's regions/, 'refuses a window in no period');
+  await refuses(() => { const j = withRegimes(); j.regimes.pairs20[0].end_s = j.regions[1].end_s + 5; return parseLabRecording(j); }, /not inside its period/, 'refuses a window outside its period');
+  await refuses(() => { const j = withRegimes(); j.regimes.pairs20.push({ ...j.regimes.pairs20[0] }); return parseLabRecording(j); }, /twice/, 'refuses one window name twice in a regime');
 }
 
 // ---- the comparison, on the planted kernel -------------------------------------------------
@@ -409,6 +425,25 @@ console.log('kernel clean and fit');
   ok(k5.keyed && k5.regions.map((r) => r.name).join() === 'baseline,TTX', 'senktide on top of TTX is not a treat2');
   const odd = R('baseline', 'wash');
   ok(keyedRecording(odd) === odd && !odd.keyed, 'a file in no study is unchanged and not keyed');
+  ok(k1.timing === null && k1.periods.length === 2, 'no regimes: keyed on the periods, timing null');
+  // With the producer's windows (pairs20, Tony 2026-12-18): the keyed periods' windows, in key order.
+  const W = (name, period, s, e) => ({ name, period, startS: s, endS: e });
+  const gz = {
+    ...R('baseline', 'APV+CNQX', 'gabazine', 'high K+'),
+    regimes: {
+      pairs5: [W('baseline pairs5', 'baseline', 5, 10)],
+      pairs20: [W('treat2 pairs20', 'gabazine', 22, 30), W('baseline pairs20', 'baseline', 0, 10), W('treat1 pairs20', 'APV+CNQX', 12, 20), W('x pairs20', 'high K+', 31, 40)],
+    },
+  };
+  const kg = keyedRecording(gz);
+  ok(kg.timing === 'pairs20' && kg.regions.map((r) => r.name).join() === 'baseline pairs20,treat1 pairs20,treat2 pairs20', 'pairs20 windows in key order; high K+ window left out', kg.regions.map((r) => r.name).join());
+  ok(kg.regions[1].startS === 12 && kg.regions[1].period === 'APV+CNQX', 'a window keeps its own bounds and names its period');
+  ok(kg.periods.map((r) => r.name).join() === 'baseline,APV+CNQX,gabazine', 'the keyed periods are kept beside the windows');
+  ok(apsInKeys({ ...kg, spikeTimes: Float64Array.from([11, 13, 21]) }) === 1, 'APs counted in the windows, not the periods (11 and 21 fall in the solution delay)');
+  const only5 = keyedRecording({ ...gz, regimes: { pairs5: gz.regimes.pairs5 } });
+  ok(only5.timing === null && only5.regions.map((r) => r.name).join() === 'baseline,APV+CNQX,gabazine', 'a file with no pairs20 or 20min is on its periods, timing null');
+  const di = keyedRecording({ ...gz, regimes: { '20min': [W('baseline 20min', 'baseline', 0, 10), W('treat1 20min', 'APV+CNQX', 12, 20)] } });
+  ok(di.timing === '20min' && di.regions.map((r) => r.name).join() === 'baseline 20min,treat1 20min', 'DI+male: the 20min regime is its pairs20');
   const withSpikes = (rec, t) => ({ ...rec, spikeTimes: Float64Array.from(t) });
   ok(apsInKeys(withSpikes(k1, [5, 15, 25, 35])) === 2, 'APs counted in the keys only (baseline 5, TTX 15; wash and high K+ not)');
   ok(apsInKeys(withSpikes(k1, [25, 35])) === 0, 'APs only outside the keys -> 0');

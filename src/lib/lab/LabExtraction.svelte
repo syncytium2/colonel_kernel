@@ -15,7 +15,7 @@
   import { PENSUB_K } from './extraction.js';
   import { VARIANT_COLORS_LIGHT, VARIANT_COLORS_DARK, METHODS } from './colors.js';
   import { VERDICTS, VERDICT_FILE, parseVerdicts, currentVerdict, verdictKey, isStale } from './verdicts.js';
-  import { STUDIES, keyedRecording } from './studies.js';
+  import { STUDIES, REVIEW_REGIMES, keyedRecording } from './studies.js';
 
   // One hue per variant (colors.js), shared with the review page. Plots are keyed on the
   // scheme so a switch redraws them.
@@ -114,10 +114,11 @@
       rec = parsed;
       fileName = name;
       roiIndex = parsed.targetIndex ?? 0;
-      // Open on the region named "baseline" when the file has one (Tony, 2026-11-16);
-      // the whole recording otherwise.
-      const b = analysisWindows(parsed).findIndex((w, i) => i > 0 && /^baseline$/i.test(w.name.trim()));
-      windowIdx = b > 0 ? b : 0;
+      // Open on the region named "baseline" when the file has one (Tony, 2026-11-16), or the
+      // producer's baseline window ("baseline pairs20"); the whole recording otherwise, except
+      // in a keyed file, which has no whole-recording window.
+      const b = analysisWindows(parsed).findIndex((w, i) => i > 0 && /^baseline\b/i.test(w.name.trim()));
+      windowIdx = b > 0 ? b : parsed.keyed ? 1 : 0;
     } catch (e) {
       rec = null;
       result = null;
@@ -544,11 +545,14 @@
         <select bind:value={windowIdx}>
           {#each windows as w, i (i)}
             {#if !(rec.keyed && i === 0)}
-              <option value={i}>{w.name} ({(w.startS / 60).toFixed(1)}–{(w.endS / 60).toFixed(1)} min)</option>
+              <option value={i}>{w.name}{w.period ? ` in ${w.period}` : ''} ({(w.startS / 60).toFixed(1)}–{(w.endS / 60).toFixed(1)} min)</option>
             {/if}
           {/each}
         </select>
       </label>
+      {#if rec.keyed && !rec.timing}
+        <p class="err">solution periods, NO solution delay: the file carries no {REVIEW_REGIMES.join(' or ')} windows</p>
+      {/if}
       <label class="field">
         <span>recovery method drawn</span>
         <select bind:value={method}>

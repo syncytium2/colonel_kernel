@@ -48,19 +48,37 @@ export const TREAT2_RE = /gabazine|\bgz\b/i;
 /** 'baseline', 'treat1', 'treat2' for a keyed region's position. */
 export const KEY_NAMES = ['baseline', 'treat1', 'treat2'];
 
+// The windows a keyed file is reviewed on (Tony, 2026-12-18: "kernel needs only pairs20"; for
+// DI+male, pairs20 is the producer's "20min" regime: baseline last 20 min, treat1 and treat2
+// first 20 min from +2 min). The file's `regions` are
+// the true solution periods, with no solution delay; the producer's `regimes` carry the agreed
+// analysis windows (treatments from period start + 2 min). The first regime here that the file
+// carries is used, cut to the keyed periods. A keyed file with none is reviewed on its periods,
+// and `timing` is null so the pages can say so.
+export const REVIEW_REGIMES = ['pairs20', '20min'];
+
 /**
- * The recording as the pages should see it: for a file in one of the three studies, its
- * regions cut to baseline, treat1, and treat2 when that is gabazine, with `keyed` set. A file
- * in no study ('other') is returned unchanged; the review page does not list it.
- * @template {{regions: {name: string}[]}} R
+ * The recording as the pages should see it: for a file in one of the three studies, its keyed
+ * periods (baseline, treat1, and treat2 when that is gabazine), as the windows of the first
+ * REVIEW_REGIMES regime the file carries, else as the periods themselves; `keyed` set, `timing`
+ * the regime used or null, `periods` the keyed periods. A file in no study ('other') is
+ * returned unchanged; the review page does not list it.
+ * @template {{regions: {name: string, startS: number, endS: number}[], regimes?: Object<string, {name: string, period: string, startS: number, endS: number}[]>}} R
  * @param {R} rec
- * @returns {R & {keyed?: boolean}}
+ * @returns {R & {keyed?: boolean, timing?: (string|null), periods?: R['regions']}}
  */
 export function keyedRecording(rec) {
   if (!KEYED_STUDIES.has(studyOf(rec.regions.map((r) => r.name)))) return rec;
   const third = rec.regions[2];
-  const regions = rec.regions.slice(0, 2).concat(third && TREAT2_RE.test(third.name) ? [third] : []);
-  return { ...rec, regions, keyed: true };
+  const periods = rec.regions.slice(0, 2).concat(third && TREAT2_RE.test(third.name) ? [third] : []);
+  const timing = REVIEW_REGIMES.find((k) => rec.regimes?.[k]?.length) ?? null;
+  if (!timing) return { ...rec, regions: periods, periods, keyed: true, timing };
+  const order = periods.map((p) => p.name);
+  const regions = rec.regimes[timing]
+    .filter((w) => order.includes(w.period))
+    .map((w) => ({ name: w.name, startS: w.startS, endS: w.endS, period: w.period }))
+    .sort((a, b) => order.indexOf(a.period) - order.indexOf(b.period) || a.startS - b.startS);
+  return { ...rec, regions, periods, keyed: true, timing };
 }
 
 /**
