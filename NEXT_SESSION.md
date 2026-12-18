@@ -90,9 +90,9 @@ bands collapsing below 900 px, a challenge toggle reloading Tab 2, the `#tab2` d
 Method 2 fit failures, and the rest. Do not start them without Tony.
 
 **Housekeeping:**
-- Worktree `lab-review-progress` holds uncommitted edits that are an earlier draft of work now
-  on `main` (checked line by line 2026-12-07). Safe to discard; not discarded without Tony.
-- Worktrees `lab-exclusions`, `review-labels-pin`, `adr-local-facts`, `lab-studies` are merged and can be removed.
+- Every worktree was removed 2026-12-18 (Tony: "clean up the worktrees"), and the local branches
+  merged into `main` were deleted. Left: the unmerged local branch `lab-review-progress` (an
+  earlier draft of work now on `main`, also on origin) and every remote branch.
 
 ## Conventions that bite
 
