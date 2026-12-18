@@ -1,6 +1,6 @@
 # NEXT_SESSION
 
-**Working state as of 2026-12-07 (Ann Arbor time).** Read [`FOUNDATIONS.md`](FOUNDATIONS.md)
+**Working state as of 2026-12-18 (Ann Arbor time).** Read [`FOUNDATIONS.md`](FOUNDATIONS.md)
 first (canonical), then this.
 
 > **Rule for this file:** one dated state block, one next action, and a list of genuinely open
@@ -41,11 +41,29 @@ first (canonical), then this.
   kernels in `<Dropbox>/darkroom/colonel_kernel/kernel_r5_by_treatment_20261207/` (supersedes r4;
   sent to the jsMLspike lane). Only slice 431 changed (one window now blank); the other 13 are
   identical to r4 in every number. Whether r5 is the last version has not been said.
+- **ROI size: L 0.5 for this manuscript draft** (Tony, 2026-12-18). The L 0.7 re-export
+  (`export-r5-l70_20261211_v2`) is reserved for later analysis; both are from reviewed data, only
+  the ROI size differs. The L 0.5 vs L 0.7 kernel comparison is in darkroom
+  `kernel_r5_l05_vs_l70_20261214/`.
+- **senk/TTX final export (2026-12-15, L 0.5, approved as final):**
+  `<Dropbox>/data/rawF_kernel_test/senk-ttx_final_20261215/`, only slices with APs; kernels, null
+  and report pages in darkroom `kernel_senk-ttx_final_20261215/`.
+- **Merged `lab-studies` (2026-12-18):** the lab viewer takes several folders in `CK_LAB_RAW_DIR`
+  (`;`-separated) and picks by study (senktide, TTX, APV+CNQX → gabazine, from each file's second
+  region). Kernel review keys are baseline, treat1, and treat2 only when it is gabazine (Tony,
+  2026-12-18); recordings with no AP in those keys are named, not listed.
 
 ## ▶ Next action
 
-Tony's decisions below. Before reviewing on the lab viewer, point `CK_LAB_RAW_DIR` at the
-export-r5 folder (it was started on r4).
+Review kernels on the Kernel review page (`#lab-review`), one study at a time. Start the viewer
+with both L 0.5 folders and the pinned jsMLspike checkout (without it a Vite error overlay covers
+the page):
+
+```powershell
+$env:CK_LAB_RAW_DIR = "<Dropbox>\data\rawF_kernel_test\export-r5_20261207;<Dropbox>\data\rawF_kernel_test\senk-ttx_final_20261215"
+$env:CK_JSMLSPIKE_DIR = "C:\Users\defazio\Developer\jsMLspike-worktrees\pin-42c01ac"
+npm run lab-dev
+```
 
 ## Open items
 
@@ -54,9 +72,9 @@ export-r5 folder (it was started on r4).
   heavy-firing masked windows, where `fft-flagged` does not (detail in the run's README). The
   page default is `finite`.
 - **No null yet** for an amplitude ratio or shape difference between windows; the pre-AP null
-  has not been run on the r4 kernels.
-- **Verdicts are the 12-01 ones** (baseline only, stale inputs, and stale by spike revision for
-  one cell). Re-review on the page after r5?
+  has not been run on the r5 kernels (it has on senk/TTX baseline).
+- **No verdicts on any current export** (r5, senk/TTX final). The 12-01 ones are stale.
+- **senk/TTX report pages carry a placeholder groups label**; rename when the groups are given.
 - **Spike-file agreement obligations, not started** (cerebro `docs/spike-file.md`): refuse a
   klab whose spike sha256 is not current; record spike cell/revision/sha256, db4 and tables
   revisions and the interface2 commit in every output. The r4 klabs already carry
@@ -65,8 +83,6 @@ export-r5 folder (it was started on r4).
   (2026-12-07). A contract change; interface2 waits for agreed field names.
 - **Contract v3 reader questions still open:** F0 for the page's own extraction variants over
   NaN gaps; whether `onset-only` frames are masked (today: yes); `spikes.gaps` handling.
-- Offered, not asked: a klab for slice 186 (TTX); the senktide/TTX cohort is separate and
-  follows when its spike detection is finished.
 
 **Held (Tony, 2026-12-07: "hold for now").** The app items listed in the archive under
 "▶ Next action" and "Open items": scored rounds that can be rewritten after scoring, the plot
@@ -76,7 +92,7 @@ Method 2 fit failures, and the rest. Do not start them without Tony.
 **Housekeeping:**
 - Worktree `lab-review-progress` holds uncommitted edits that are an earlier draft of work now
   on `main` (checked line by line 2026-12-07). Safe to discard; not discarded without Tony.
-- Worktrees `lab-exclusions`, `review-labels-pin`, `adr-local-facts` are merged and can be removed.
+- Worktrees `lab-exclusions`, `review-labels-pin`, `adr-local-facts`, `lab-studies` are merged and can be removed.
 
 ## Conventions that bite
 
