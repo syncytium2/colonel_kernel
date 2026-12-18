@@ -33,7 +33,7 @@ await page.waitForTimeout(3500);
 await page.screenshot({ path: `${out}/lab-default.png`, fullPage: true });
 
 const selects = await page.$$('.labpage .rail select:not(.study)');
-await selects[2].selectOption({ index: 0 }); // window: whole recording
+await selects[2].selectOption({ index: 0 }); // window: the first one (whole recording, or baseline in a keyed study)
 await page.waitForTimeout(2500);
 await selects[3].selectOption('shaped');
 await page.waitForTimeout(1500);

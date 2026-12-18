@@ -13,7 +13,7 @@ import { nextPow2, finiteSupportMasked, deconvolveCircular, extractSymmetric } f
 import { gridFromTimeColumn } from '../core/timebase.js';
 import { verdictLine, parseVerdicts, currentVerdict, verdictKey, isStale, VERDICT_HEADER } from './verdicts.js';
 import { riseCrossingLag, indexAtLag } from './timing.js';
-import { studyOf, regionNamesFromTail, STUDIES, keyedRecording } from './studies.js';
+import { studyOf, regionNamesFromTail, STUDIES, keyedRecording, apsInKeys } from './studies.js';
 import { anchorOffset, fitKernel, responseFractionAt } from './kernelfit.js';
 
 let passed = 0;
@@ -401,8 +401,18 @@ console.log('kernel clean and fit');
   ok(k1.keyed && k1.regions.map((r) => r.name).join() === 'baseline,TTX', 'TTX file: baseline and treat1 only');
   const k2 = keyedRecording(R('baseline', 'senktide', 'high K+'));
   ok(k2.keyed && k2.regions.map((r) => r.name).join() === 'baseline,senktide', 'senk file: baseline and treat1 only');
-  const apv = R('baseline', 'APV+CNQX', 'gabazine', 'high K+');
-  ok(keyedRecording(apv) === apv, 'APV+CNQX -> gabazine file unchanged');
+  const k3 = keyedRecording(R('baseline', 'APV+CNQX', 'gabazine', 'high K+'));
+  ok(k3.keyed && k3.regions.map((r) => r.name).join() === 'baseline,APV+CNQX,gabazine', 'APV+CNQX file: baseline, treat1, treat2 = gabazine');
+  const k4 = keyedRecording(R('baseline', 'APV+CNQX'));
+  ok(k4.keyed && k4.regions.map((r) => r.name).join() === 'baseline,APV+CNQX', 'APV+CNQX file without gabazine: baseline and treat1');
+  const k5 = keyedRecording(R('baseline', 'TTX', 'senktide', 'high K+'));
+  ok(k5.keyed && k5.regions.map((r) => r.name).join() === 'baseline,TTX', 'senktide on top of TTX is not a treat2');
+  const odd = R('baseline', 'wash');
+  ok(keyedRecording(odd) === odd && !odd.keyed, 'a file in no study is unchanged and not keyed');
+  const withSpikes = (rec, t) => ({ ...rec, spikeTimes: Float64Array.from(t) });
+  ok(apsInKeys(withSpikes(k1, [5, 15, 25, 35])) === 2, 'APs counted in the keys only (baseline 5, TTX 15; wash and high K+ not)');
+  ok(apsInKeys(withSpikes(k1, [25, 35])) === 0, 'APs only outside the keys -> 0');
+  ok(apsInKeys({ ...k1, spikeTimes: null }) === 0, 'no spike file -> 0');
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
