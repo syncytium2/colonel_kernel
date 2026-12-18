@@ -13,6 +13,7 @@ import { nextPow2, finiteSupportMasked, deconvolveCircular, extractSymmetric } f
 import { gridFromTimeColumn } from '../core/timebase.js';
 import { verdictLine, parseVerdicts, currentVerdict, verdictKey, isStale, VERDICT_HEADER } from './verdicts.js';
 import { riseCrossingLag, indexAtLag } from './timing.js';
+import { studyOf, regionNamesFromTail, STUDIES, keyedRecording, apsInKeys } from './studies.js';
 import { anchorOffset, fitKernel, responseFractionAt } from './kernelfit.js';
 
 let passed = 0;
@@ -382,6 +383,36 @@ console.log('kernel clean and fit');
   ok(responseFractionAt(biased, 4, dt) > 0.05, 'the warning quantity is above its threshold there');
   const lim = fitKernel(lags, lags.map((l) => (l >= 0 ? 0.01 : 0)), { fitOffset: false });
   ok(lim.atBound.includes('tau'), 'a flat response is reported at the tau limit');
+}
+
+// ---- studies (studies.js): the study is the first treatment after baseline ----
+{
+  ok(studyOf(['baseline', 'senktide', 'high K+']) === 'senk', 'senktide second -> senk');
+  ok(studyOf(['baseline', 'TTX', 'senktide']) === 'ttx', 'senktide on top of TTX is a TTX file');
+  ok(studyOf(['baseline', 'TTX', 'wash', 'high K+']) === 'ttx', 'TTX second -> ttx');
+  ok(studyOf(['baseline', 'APV+CNQX', 'gabazine', 'high K+']) === 'apv-cnqx-gz', 'APV+CNQX second -> apv-cnqx-gz');
+  ok(studyOf(['baseline']) === 'other' && studyOf([]) === 'other', 'no treatment -> other');
+  ok(STUDIES.map((x) => x.id).join() === 'senk,ttx,apv-cnqx-gz,other', 'picker order: senk, ttx, apv-cnqx-gz');
+  const tail = String.raw`AAAA"],"regions":[{"name":"baseline","start_s":0,"end_s":1740},{"name":"high K+ \"x\"","start_s":1740}],"cleaning":[{"name":"not a region"}]}`;
+  ok(JSON.stringify(regionNamesFromTail(tail)) === JSON.stringify(['baseline', 'high K+ "x"']), 'region names read from a file tail, escapes decoded', JSON.stringify(regionNamesFromTail(tail)));
+  ok(regionNamesFromTail('"spikes":[1,2]') === null, 'no regions in the tail -> null');
+  const R = (...n) => ({ regions: n.map((name, i) => ({ name, startS: i * 10, endS: i * 10 + 10 })) });
+  const k1 = keyedRecording(R('baseline', 'TTX', 'wash', 'high K+'));
+  ok(k1.keyed && k1.regions.map((r) => r.name).join() === 'baseline,TTX', 'TTX file: baseline and treat1 only');
+  const k2 = keyedRecording(R('baseline', 'senktide', 'high K+'));
+  ok(k2.keyed && k2.regions.map((r) => r.name).join() === 'baseline,senktide', 'senk file: baseline and treat1 only');
+  const k3 = keyedRecording(R('baseline', 'APV+CNQX', 'gabazine', 'high K+'));
+  ok(k3.keyed && k3.regions.map((r) => r.name).join() === 'baseline,APV+CNQX,gabazine', 'APV+CNQX file: baseline, treat1, treat2 = gabazine');
+  const k4 = keyedRecording(R('baseline', 'APV+CNQX'));
+  ok(k4.keyed && k4.regions.map((r) => r.name).join() === 'baseline,APV+CNQX', 'APV+CNQX file without gabazine: baseline and treat1');
+  const k5 = keyedRecording(R('baseline', 'TTX', 'senktide', 'high K+'));
+  ok(k5.keyed && k5.regions.map((r) => r.name).join() === 'baseline,TTX', 'senktide on top of TTX is not a treat2');
+  const odd = R('baseline', 'wash');
+  ok(keyedRecording(odd) === odd && !odd.keyed, 'a file in no study is unchanged and not keyed');
+  const withSpikes = (rec, t) => ({ ...rec, spikeTimes: Float64Array.from(t) });
+  ok(apsInKeys(withSpikes(k1, [5, 15, 25, 35])) === 2, 'APs counted in the keys only (baseline 5, TTX 15; wash and high K+ not)');
+  ok(apsInKeys(withSpikes(k1, [25, 35])) === 0, 'APs only outside the keys -> 0');
+  ok(apsInKeys({ ...k1, spikeTimes: null }) === 0, 'no spike file -> 0');
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

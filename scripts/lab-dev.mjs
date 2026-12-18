@@ -10,6 +10,7 @@
 // the wrong page ends up on screen. This probes each port first, then starts Vite with
 // --strictPort on the one it found, so the port it prints is the port that serves.
 import net from 'node:net';
+import { existsSync } from 'node:fs';
 import { spawn, execSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,7 +50,10 @@ const dirty = git('status --porcelain') ? ' (uncommitted changes)' : '';
 console.log(`lab-dev: checkout ${root}`);
 console.log(`lab-dev: branch ${git('rev-parse --abbrev-ref HEAD')} at ${git('log -1 --format="%h %s"')}${dirty}`);
 if (taken.length) console.log(`lab-dev: ports in use, skipped: ${taken.join(', ')}`);
-console.log(`lab-dev: recordings folder ${process.env.CK_LAB_RAW_DIR || '(CK_LAB_RAW_DIR not set: exports/ only)'}`);
+// CK_LAB_RAW_DIR may list several folders, separated by ';' on Windows (':' elsewhere).
+const rawDirs = (process.env.CK_LAB_RAW_DIR ?? '').split(path.delimiter).map((d) => d.trim()).filter(Boolean);
+if (!rawDirs.length) console.log('lab-dev: recordings folder (CK_LAB_RAW_DIR not set: exports/ only)');
+for (const d of rawDirs) console.log(`lab-dev: recordings folder ${d}${existsSync(d) ? '' : '  (MISSING)'}`);
 console.log(`lab-dev: open http://localhost:${port}/#lab\n`);
 
 // A port can be taken between the probe and Vite's bind; --strictPort makes that an error,

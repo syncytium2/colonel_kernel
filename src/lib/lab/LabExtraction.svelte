@@ -15,6 +15,7 @@
   import { PENSUB_K } from './extraction.js';
   import { VARIANT_COLORS_LIGHT, VARIANT_COLORS_DARK, METHODS } from './colors.js';
   import { VERDICTS, VERDICT_FILE, parseVerdicts, currentVerdict, verdictKey, isStale } from './verdicts.js';
+  import { STUDIES, keyedRecording } from './studies.js';
 
   // One hue per variant (colors.js), shared with the review page. Plots are keyed on the
   // scheme so a switch redraws them.
@@ -34,8 +35,14 @@
   const SOMA_COLOR = 'var(--text-h)';
   const PEN_COLOR = 'var(--text)';
 
-  let files = $state([]);
+  let allFiles = $state([]);
   let cohorts = $state({}); // file name -> the cohort text in the file
+  // Study (studies.js), chosen before the recording (Tony, 2026-12-15). '' = every study.
+  let studies = $state({}); // file name -> study id
+  let study = $state('');
+  const studyChoices = $derived(STUDIES.map((s) => ({ ...s, n: allFiles.filter((f) => studies[f] === s.id).length })).filter((s) => s.n));
+  const files = $derived(study ? allFiles.filter((f) => studies[f] === study) : allFiles);
+  let duplicates = $state([]);
   const groupOf = (f) => (/\bDI\b/.test(cohorts[f] ?? '') ? 'DI' : /\bmale cohort\b/i.test(cohorts[f] ?? '') ? 'male' : 'other');
   // Groups are hidden until asked for, on every load (Tony, 2026-12-01): no labels, no cohort text,
   // and the list in file order, because a group-sorted list gives the group away.
@@ -83,10 +90,12 @@
     try {
       const r = await fetch('/__lab/raw-recordings');
       const j = await r.json();
-      files = j.files;
+      allFiles = j.files;
       dirLabel = j.dir;
       missing = j.missing;
       cohorts = j.cohorts ?? {};
+      studies = j.studies ?? {};
+      duplicates = j.duplicates ?? [];
     } catch (e) {
       loadError = String(e?.message ?? e);
     }
@@ -100,7 +109,7 @@
     status = { text: 'checking ' + name, frac: null };
     try {
       await painted();
-      const parsed = await parseLabRecording(text);
+      const parsed = keyedRecording(await parseLabRecording(text));
       result = null; // the old kernel never shows under the new recording's name
       rec = parsed;
       fileName = name;
@@ -476,12 +485,22 @@
     <p class="tag">lab only · dev server only</p>
     <h2>Kernels by extraction</h2>
 
+    {#if studyChoices.length > 1}
+      <label class="field">
+        <span>study</span>
+        <select class="study" value={study} disabled={busy} onchange={(e) => (study = e.currentTarget.value)}>
+          <option value="">every study ({allFiles.length})</option>
+          {#each studyChoices as s (s.id)}<option value={s.id}>{s.label} ({s.n})</option>{/each}
+        </select>
+      </label>
+    {/if}
+    {#if duplicates.length}<p class="err">same file name in two folders, first one used: {duplicates.join('; ')}</p>{/if}
     <label class="field">
       <span>recording {#if dirLabel}<em>({dirLabel})</em>{/if}</span>
       {#if missing}
         <span class="note">no folder to list; open a file below</span>
       {:else}
-        <select value={files.includes(fileName) ? fileName : ''} disabled={busy} onchange={(e) => pick(e.currentTarget.value)}>
+        <select class="recording" value={files.includes(fileName) ? fileName : ''} disabled={busy} onchange={(e) => pick(e.currentTarget.value)}>
           <option value="">{files.length ? `${files.length} lab recordings…` : 'no .klab.json files found'}</option>
           {#if showGroups}
             {#each groups as [g, list] (g)}
@@ -524,7 +543,9 @@
         <span>window</span>
         <select bind:value={windowIdx}>
           {#each windows as w, i (i)}
-            <option value={i}>{w.name} ({(w.startS / 60).toFixed(1)}–{(w.endS / 60).toFixed(1)} min)</option>
+            {#if !(rec.keyed && i === 0)}
+              <option value={i}>{w.name} ({(w.startS / 60).toFixed(1)}–{(w.endS / 60).toFixed(1)} min)</option>
+            {/if}
           {/each}
         </select>
       </label>

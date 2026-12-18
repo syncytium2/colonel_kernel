@@ -24,14 +24,16 @@ page.on('console', (m) => {
 page.on('pageerror', (e) => errors.push('PAGEERROR ' + e.message));
 
 await page.goto(process.env.LAB_URL ?? 'http://localhost:5173/#lab');
-await page.waitForSelector('.labpage select');
-await page.selectOption('.labpage select', { index: which });
+await page.waitForSelector('.labpage select.recording');
+// LAB_STUDY picks a study first (senk, ttx, apv-cnqx-gz) when the server holds more than one.
+if (process.env.LAB_STUDY) await page.selectOption('.labpage select.study', process.env.LAB_STUDY);
+await page.selectOption('.labpage select.recording', { index: which });
 await page.waitForSelector('.labpage table', { timeout: 60000 });
 await page.waitForTimeout(3500);
 await page.screenshot({ path: `${out}/lab-default.png`, fullPage: true });
 
-const selects = await page.$$('.labpage .rail select');
-await selects[2].selectOption({ index: 0 }); // window: whole recording
+const selects = await page.$$('.labpage .rail select:not(.study)');
+await selects[2].selectOption({ index: 0 }); // window: the first one (whole recording, or baseline in a keyed study)
 await page.waitForTimeout(2500);
 await selects[3].selectOption('shaped');
 await page.waitForTimeout(1500);

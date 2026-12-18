@@ -20,6 +20,7 @@
   import { riseCrossingLag, indexAtLag } from './timing.js';
   import KernelFit from './KernelFit.svelte';
   import BusyOverlay from './BusyOverlay.svelte';
+  import { STUDIES, KEY_NAMES, keyedRecording, apsInKeys } from './studies.js';
   import { getSaved, putSaved, countSaved, clearSaved, sha256Hex, resultKey } from './resultStore.js';
 
   const scheme = typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
@@ -79,6 +80,20 @@
   }
   let rows = $state([]); // { name, sliceId, rois:[label], targetIndex, roiIndex, loadError }
   let dirLabel = $state('');
+  // One study at a time (Tony, 2026-12-15: "select by study senk, ttx, apv-cnqx then gz"; studies.js).
+  // Only the chosen study's files are read, so picking one does not load every export.
+  let listing = $state.raw(null); // { files, studies, duplicates }
+  let study = $state('');
+  // Only the three studies are reviewed (Tony, 2026-12-18: "the only treat1s should be the three
+  // cohorts"); a file whose treat1 is none of them is named in a note, not listed.
+  const studyChoices = $derived(
+    listing ? STUDIES.filter((s) => s.id !== 'other').map((s) => ({ ...s, n: listing.files.filter((f) => listing.studies[f] === s.id).length })).filter((s) => s.n) : [],
+  );
+  const otherFiles = $derived(listing ? listing.files.filter((f) => !STUDIES.some((s) => s.id !== 'other' && s.id === listing.studies[f])) : []);
+  // Recordings of the chosen study with no AP in baseline, treat1 or treat2: read, then left out
+  // of the rows (nothing to give a kernel from), and named so none goes missing unseen.
+  let noApFiles = $state([]);
+  let loadToken = 0;
   let listError = $state(null);
   let loading = $state('');
 
@@ -130,13 +145,35 @@
       const j = await (await fetch('/__lab/raw-recordings')).json();
       dirLabel = j.dir;
       if (j.missing) throw new Error(`no recordings folder (${j.dir || 'CK_LAB_RAW_DIR not set'})`);
-      rows = j.files.map((name) => ({ name, sliceId: name.replace(/\.klab\.json$/i, ''), rois: [], targetIndex: null, roiIndex: 0, loadError: null, loaded: false }));
+      listing = { files: j.files, studies: j.studies ?? {}, duplicates: j.duplicates ?? [] };
     } catch (e) {
       listError = String(e?.message ?? e);
       return;
     }
+    // A folder holding one study opens on it; with more, nothing is read until one is picked.
+    if (studyChoices.length === 1) await loadStudy(studyChoices[0].id);
+  }
+
+  async function loadStudy(id) {
+    const token = ++loadToken;
+    study = id;
+    windowName = 'baseline'; // treat1 is named after the study, so a window from another study may not exist here
+    focusRow = '';
+    fitOpen = '';
+    if (scaleFrom !== OWN && scaleFrom !== '') scaleFrom = OWN;
+    const names = listing.files.filter((f) => listing.studies[f] === id);
+    // Parsed recordings are large: keep only this study's.
+    for (const n of [...recs.keys()]) if (!names.includes(n)) recs.delete(n);
+    noApFiles = [];
+    rows = names.map((name) => ({ name, sliceId: name.replace(/\.klab\.json$/i, ''), rois: [], targetIndex: null, roiIndex: 0, loadError: null, loaded: false }));
     for (let k = 0; k < rows.length; k++) {
+      if (token !== loadToken) return; // another study was picked
       const name = rows[k].name;
+      if (recs.has(name)) {
+        const rec = recs.get(name);
+        rows[k] = { ...rows[k], sliceId: rec.sliceId, rois: rec.rois.map((x) => x.label), targetIndex: rec.targetIndex, roiIndex: rec.targetIndex ?? 0, loaded: true };
+        continue;
+      }
       loading = `reading ${rows[k].sliceId}`;
       progress = { done: k, total: rows.length };
       try {
@@ -144,12 +181,21 @@
         if (!r.ok) throw new Error(await r.text());
         const text = await r.text();
         fileSha.set(name, await sha256Hex(text));
-        const rec = await parseLabRecording(text);
+        const rec = keyedRecording(await parseLabRecording(text));
+        if (token !== loadToken) return;
         recs.set(name, rec);
         rows[k] = { ...rows[k], sliceId: rec.sliceId, rois: rec.rois.map((x) => x.label), targetIndex: rec.targetIndex, roiIndex: rec.targetIndex ?? 0, loaded: true };
       } catch (e) {
+        if (token !== loadToken) return;
         rows[k] = { ...rows[k], loadError: String(e?.message ?? e), loaded: true };
       }
+    }
+    if (token !== loadToken) return;
+    const silent = new Set(rows.filter((r) => !r.loadError && recs.has(r.name) && apsInKeys(recs.get(r.name)) === 0).map((r) => r.name));
+    noApFiles = rows.filter((r) => silent.has(r.name)).map((r) => r.sliceId);
+    if (silent.size) {
+      rows = rows.filter((r) => !silent.has(r.name));
+      for (const n of silent) recs.delete(n);
     }
     loading = '';
     progress = null;
@@ -161,14 +207,25 @@
   // without the chosen region says so in its row; nothing is substituted for it.
   const windowNames = $derived.by(() => {
     const names = ['whole recording'];
+    let keyed = true;
     for (const r of rows) {
       const rec = r.loaded && !r.loadError ? recs.get(r.name) : null;
       if (!rec) continue;
+      keyed &&= !!rec.keyed;
       for (const g of rec.regions) if (!names.includes(g.name)) names.push(g.name);
     }
-    if (names.length > 2) names.push(OVERLAY);
+    // Keyed files (studies.js): baseline, treat1, treat2 (gabazine) only; no whole-recording window.
+    if (keyed && names.length > 1) names.shift();
+    if (names.length > (keyed ? 1 : 2)) names.push(OVERLAY);
     return names;
   });
+  // In a keyed study the picker says which key each region is: "treat1: APV+CNQX".
+  const windowLabel = (n, i) => {
+    if (windowNames.includes('whole recording')) return n;
+    const keys = windowNames.filter((x) => x !== OVERLAY).length;
+    if (n === OVERLAY) return KEY_NAMES.slice(0, keys).join(' + ') + ' superimposed';
+    return i === 0 ? n : `${KEY_NAMES[i] ?? 'region ' + (i + 1)}: ${n}`;
+  };
   const windowOf = (rec) => analysisWindows(rec).find((w, i) => (windowName === 'whole recording' ? i === 0 : i > 0 && w.name.trim().toLowerCase() === windowName.trim().toLowerCase())) ?? null;
 
   // Recompute every loaded row, one at a time off the main click, whenever an input changes.
@@ -448,6 +505,14 @@
   <header class="bar">
     <div class="titlerow">
       <h2>Kernel review</h2>
+      {#if studyChoices.length > 1}
+        <label class="study">study
+          <select value={study} onchange={(e) => loadStudy(e.currentTarget.value)}>
+            {#if !study}<option value="">pick a study…</option>{/if}
+            {#each studyChoices as s (s.id)}<option value={s.id}>{s.label} ({s.n})</option>{/each}
+          </select>
+        </label>
+      {/if}
       {#if reusedCount && !loading}<span class="savednote">{reusedCount} row{reusedCount === 1 ? '' : 's'} from saved results</span>{/if}
       {#if loading || computing}<span class="busy">{loading || computing}…</span><BusyOverlay text={loading || computing} done={progress?.done} total={progress?.total} />{/if}
       {#if focusRow}
@@ -461,7 +526,7 @@
     {#if showSettings}
     <div class="settings">
     <label>window
-      <select bind:value={windowName}>{#each windowNames as n (n)}<option value={n}>{n}</option>{/each}</select>
+      <select bind:value={windowName}>{#each windowNames as n, i (n)}<option value={n}>{windowLabel(n, i)}</option>{/each}</select>
     </label>
     <label>method
       <select bind:value={method}>{#each METHODS as m (m.id)}<option value={m.id}>{m.label}</option>{/each}</select>
@@ -509,6 +574,10 @@
     {/if}
   </header>
   {#if listError}<p class="err">{listError}</p>{/if}
+  {#if listing?.duplicates.length}<p class="err">same file name in two folders, first one used: {listing.duplicates.join('; ')}</p>{/if}
+  {#if listing && !study && studyChoices.length > 1}<p class="empty">Pick a study. Only its recordings are read.</p>{/if}
+  {#if otherFiles.length}<p class="note">Not reviewed, treat1 is not senktide, TTX or APV+CNQX: {otherFiles.map((f) => f.replace(/\.klab\.json$/i, '')).join(', ')}</p>{/if}
+  {#if noApFiles.length && !loading}<p class="note">Not listed, no AP in baseline, treat1 or treat2: {noApFiles.join(', ')}</p>{/if}
 
   <div class="grid">
     <div class="colhead">Recovered kernel, {METHODS.find((m) => m.id === method).label}<span class="zflag" title={ZERO_HELP}>{zeroPre ? 'ZEROED: −1 to −0.3 s mean subtracted' : 'RAW: not zeroed'}</span>{windowName === OVERLAY ? '; regions superimposed, one extraction (the top one ticked), spikes per region in the table' : ''}{scaleFrom === OWN && !yManual ? '; amplitude axes DIFFER between rows' : ''}</div>
@@ -640,6 +709,8 @@
   .swatch { display: inline-block; flex: none; width: 18px; height: 0; border-top: 3px solid var(--c); vertical-align: middle; }
   .busy { font-style: italic; font-size: 12.5px; }
   .where { font: 11px var(--mono); color: var(--text); }
+  .study { font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
+  .empty { margin: 12px 0; }
   .note { font-size: 12.5px; margin: 2px 0; }
   .err { color: #b00020; margin: 0; }
   @media (prefers-color-scheme: dark) { .err { color: #ff8a8a; } }
