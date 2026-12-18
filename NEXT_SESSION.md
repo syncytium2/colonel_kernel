@@ -112,8 +112,10 @@ Method 2 fit failures, and the rest. Do not start them without Tony.
 **Housekeeping:**
 - Every worktree was removed 2026-12-18 (Tony: "clean up the worktrees"), and the local branches
   merged into `main` were deleted. Left: the unmerged local branch `lab-review-progress` (an
-  earlier draft of work now on `main`, also on origin) and every remote branch. The worktree
-  `colonel_kernel-worktrees/lab-regimes` (merged) is left while its viewer runs; remove it after.
+  earlier draft of work now on `main`, also on origin) and every remote branch. End of 2026-12-18:
+  `lab-regimes` and `report-regimes` merged, their worktree removed and branches deleted; no
+  worktree left, viewer stopped. Superseded `_test` export folders (interface2's) not deleted:
+  Tony's call.
 
 ## Conventions that bite
 
