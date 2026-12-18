@@ -91,7 +91,9 @@ export async function encodeArray(typed, shape) {
  * @property {Object<string, Float32Array|Float64Array>} traces column-major, nFrames x nRoi each
  * @property {(Float64Array|null)} spikeTimes seconds on the imaging clock; null = no spike file
  * @property {object} spikes the file's `spikes` object without the array (provenance)
- * @property {{name:string, startS:number, endS:number}[]} regions
+ * @property {{name:string, startS:number, endS:number}[]} regions the true solution periods (no solution delay)
+ * @property {Object<string, {name:string, period:string, startS:number, endS:number, meetsFloor:(boolean|null), tooShort:(boolean|null), flag:string}[]>} regimes
+ *   the producer's analysis windows by regime (e.g. pairs20), each inside one period; {} when the file has none
  * @property {{startS:number, endS:number, firstFrame:number, lastFrame:number, reason:string, rois:(Set<number>|null), rule:string, calledBy:string}[]} blanked
  *   the producer's `blank` cleaning entries: frames that are not data, NaN in every trace for the
  *   ROIs named. `firstFrame` and `lastFrame` are 0-based and inclusive; `rois` null = every ROI,
@@ -208,6 +210,38 @@ export async function parseLabRecording(input) {
       throw new Error(`regions '${regions[i - 1].name}' and '${regions[i].name}' overlap`);
     }
   }
+  // Optional (added 2026-12-18): `regimes`, the producer's analysis windows, kept apart from the
+  // periods in `regions` (the true solution periods, no solution delay). Each regime is a list of
+  // windows that each sit inside one period; a window's name may not be a period's name, because
+  // verdicts are keyed by window name and a window is not its period.
+  const regimes = {};
+  if (j.regimes != null) {
+    if (typeof j.regimes !== 'object' || Array.isArray(j.regimes)) throw new Error('regimes: must be an object of named window lists');
+    const periodNames = new Set(regions.map((r) => r.name));
+    for (const [key, list] of Object.entries(j.regimes)) {
+      if (!Array.isArray(list)) throw new Error(`regimes.${key}: must be a list of windows`);
+      const seen = new Set();
+      regimes[key] = span(list, `regimes.${key}`, (w) => ({
+        name: String(w.name ?? ''),
+        period: String(w.period ?? ''),
+        meetsFloor: w.meets_floor ?? null,
+        tooShort: w.too_short ?? null,
+        flag: String(w.flag ?? ''),
+      }));
+      regimes[key].forEach((w, i) => {
+        const where = `regimes.${key}[${i}]`;
+        if (!w.name) throw new Error(`${where}: name missing`);
+        if (periodNames.has(w.name)) throw new Error(`${where}: name '${w.name}' is a period's name; a window needs its own`);
+        if (seen.has(w.name)) throw new Error(`${where}: name '${w.name}' appears twice`);
+        seen.add(w.name);
+        const p = regions.find((r) => r.name === w.period);
+        if (!p) throw new Error(`${where}: period '${w.period}' is not one of the file's regions`);
+        if (w.startS < p.startS - 1e-6 || w.endS > p.endS + 1e-6) {
+          throw new Error(`${where}: ${w.startS}-${w.endS} s is not inside its period '${p.name}' ${p.startS}-${p.endS} s`);
+        }
+      });
+    }
+  }
   // Version 3: the producer has cleaned the traces, and `cleaning` is its manifest. The reader
   // never cleans. A `blank` is a gap (NaN in every trace for the ROIs named); an `onset-only`
   // span leaves the trace alone. Both are read only to know where the data are not to be used.
@@ -304,6 +338,7 @@ export async function parseLabRecording(input) {
     spikeTimes,
     spikes,
     regions,
+    regimes,
     blanked,
     onsetOnly,
     dropped,
