@@ -85,11 +85,13 @@ for (i in seq_len(n)) {
   ws <- Filter(function(w) isTRUE(w$analyzable), c$windows)
   par(mar = c(if (last) 2 else 0.5, 0, 0.5, 0)); plot.new()
   text(0.02, 0.90, c$id, adj = 0, font = 2, cex = 0.95)
-  text(0.02, 0.76, sprintf("verdict: kernel %s, STA %s", c$verdict$kernel, c$verdict$sta), adj = 0, cex = 0.6, col = red, font = 2)
+  text(0.02, 0.76, sprintf("baseline verdict: kernel %s, STA %s", c$verdict$kernel, c$verdict$sta), adj = 0, cex = 0.6, col = red, font = 2)
   yy <- 0.62
   for (k in seq_along(c$windows)) {
     w <- c$windows[[k]]
-    txt <- if (isTRUE(w$analyzable)) sprintf("%s %d AP, STA %d/%d", w$name, as.integer(w$nSpikes), as.integer(w$staN), as.integer(w$staEvents)) else sprintf("%s %d AP: none", w$name, as.integer(w$nSpikes))
+    # Each window's own kernel verdict (kernels.json from 2026-12-18 on; older files carry none).
+    vk <- if (!is.null(w$verdict)) sprintf(" [%s]", w$verdict$kernel) else ""
+    txt <- if (isTRUE(w$analyzable)) sprintf("%s %d AP, STA %d/%d%s", w$name, as.integer(w$nSpikes), as.integer(w$staN), as.integer(w$staEvents), vk) else sprintf("%s %d AP: none%s", w$name, as.integer(w$nSpikes), vk)
     text(0.02, yy, txt, adj = 0, cex = 0.56, col = if (isTRUE(w$analyzable)) COL[k] else "grey55", font = if (isTRUE(w$analyzable) && !isTRUE(w$sets)) 3 else 1)
     yy <- yy - 0.13
   }

@@ -24,12 +24,17 @@ Repeat with `--fv fft-flagged` (and another version number) for the other masked
 
 ## The three steps
 
-1. **`kernel_extract.mjs`**: recovers each file's kernel and STA in its first `--regions` regions
-   (default 3) with the review page's own code (`src/lib/lab`): producer dF/F0 (`file-dff`), the
-   target ROI, λ 0.002, kernel ±5 s, masked frames handled by `--fv` (default `finite`, the page
-   default). Records the code commit, each file's SHA-256, its `spikes.source` and `provenance`,
-   and the baseline verdicts if there is a `kernel_review.tsv`.
-2. **`pre_ap_null.mjs`**: for each baseline kernel, the pre-AP excursion (mean over −1 to −0.3 s
+1. **`kernel_extract.mjs`**: recovers each file's kernel and STA in the windows the review page
+   shows (`--windows reviewed`, the default since 2026-12-18): the producer's delayed windows
+   (`pairs20`, or `20min` for DI+male), treatments from period start + 2 min, cut to baseline,
+   treat1 and treat2 = gabazine. A keyed file without them is **refused**: before 2026-12-18 every
+   run used the bare db4 periods, so every treatment kernel included the wash-in.
+   `--windows periods` still gives that, deliberately. Same code as the page (`src/lib/lab`):
+   producer dF/F0 (`file-dff`), the target ROI, λ 0.002, kernel ±5 s, masked frames handled by
+   `--fv` (default `finite`, the page default). Records the code commit, each file's SHA-256, its
+   `spikes.source` and `provenance`, and every window's kernel and STA verdicts from
+   `kernel_review.tsv`.
+2. **`pre_ap_null.mjs`**: for each baseline kernel (the first window of kernels.json), the pre-AP excursion (mean over −1 to −0.3 s
    minus mean over −5 to −2 s) against two shifted-spike nulls: A, the whole train shifted 20 s to
    T−20 s (500 shifts); B, shifted ±10 to ±40 s (200 shifts). Two-sided. It recovers with the
    closed-form FFT, masked frames set to 0. `--only-accepted` limits it to accepted kernels.
@@ -38,5 +43,17 @@ Repeat with `--fv fft-flagged` (and another version number) for the other masked
    (default 30) set the y scales; every analyzable curve is still drawn, and a panel where one runs
    off the scale says "clipped". The star marks both null p values below 0.05 / (number of kernels
    tested). The file name comes from the armory naming tool (the darkroom rejects other names).
+
+## Export for jsMLspike
+
+```powershell
+node scripts/kernel-report/export_mlspike.mjs "$OUT\<name>.json" "$OUT\kernels_senk-ttx.json" "$OUT\kernels_apv-cnqx-gz.json"
+```
+
+**`export_mlspike.mjs`** writes every *reviewed* window kernel (accepted, rejected and unsure, each
+with its verdict) in the input shape of jsMLspike's Stage 1 (`tools/ground_truth/stage1_fit.py`:
+`cells[].kernels.dff.fv {times, samples}`), one cell per recording × window. It refuses a
+kernels.json not made on the reviewed windows, and lists every window it leaves out and why
+(`left_out`). Kernels only: no traces or spike times.
 
 Needs Node with this repository's `node_modules`, and R with `jsonlite`.
