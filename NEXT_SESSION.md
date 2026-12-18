@@ -52,15 +52,28 @@ first (canonical), then this.
   (`;`-separated) and picks by study (senktide, TTX, APV+CNQX → gabazine, from each file's second
   region). Kernel review keys are baseline, treat1, and treat2 only when it is gabazine (Tony,
   2026-12-18); recordings with no AP in those keys are named, not listed.
+- **Solution delay (2026-12-18).** interface2's lab files had shipped the db4 solution periods
+  only, so every treatment window included the wash-in (Tony ruled it an export failure).
+  Re-sent with a `regimes` field beside the unchanged periods:
+  `senk-ttx_final_20261215_timing_20261218/` (regime `pairs20`) and
+  `export-r5_20261207_timing_20261218/` (L 0.5, regime `20min`, which is DI+male's pairs20).
+  Treatment windows start at period + 120 s; baseline is its last 20 min. Merged `lab-regimes`:
+  the lab pages review keyed files on those windows (Tony: "kernel needs only pairs20") and say
+  in red when a file has none. **Superseded, do not review from:** `senk-ttx_final_20261215/`,
+  `export-r5_20261207/`, and both `_test` folders.
+- **Verdicts.** The new folders' logs start clean of treat1/treat2 decisions (Tony: "clear all
+  human decisions on treat1 and treat2"). 9 senk/TTX baseline verdicts were carried over, marked
+  as such, only where the pairs20 baseline window equals the baseline period (same frames, same
+  data). The 12-18 morning log stays in `senk-ttx_final_20261215/` as the record.
 
 ## ▶ Next action
 
-Review kernels on the Kernel review page (`#lab-review`), one study at a time. Start the viewer
-with both L 0.5 folders and the pinned jsMLspike checkout (without it a Vite error overlay covers
-the page):
+Review kernels on the Kernel review page (`#lab-review`), one study at a time, on the delayed
+windows. Start the viewer with the two re-sent folders only and the pinned jsMLspike checkout
+(without it a Vite error overlay covers the page):
 
 ```powershell
-$env:CK_LAB_RAW_DIR = "<Dropbox>\data\rawF_kernel_test\export-r5_20261207;<Dropbox>\data\rawF_kernel_test\senk-ttx_final_20261215"
+$env:CK_LAB_RAW_DIR = "<Dropbox>\data\rawF_kernel_test\export-r5_20261207_timing_20261218;<Dropbox>\data\rawF_kernel_test\senk-ttx_final_20261215_timing_20261218"
 $env:CK_JSMLSPIKE_DIR = "C:\Users\defazio\Developer\jsMLspike-worktrees\pin-42c01ac"
 npm run lab-dev
 ```
@@ -73,7 +86,10 @@ npm run lab-dev
   page default is `finite`.
 - **No null yet** for an amplitude ratio or shape difference between windows; the pre-AP null
   has not been run on the r5 kernels (it has on senk/TTX baseline).
-- **No verdicts on any current export** (r5, senk/TTX final). The 12-01 ones are stale.
+- **The kernel report scripts still use the periods** (`scripts/kernel-report/kernel_extract.mjs`
+  `--regions`, `pre_ap_null.mjs`): no solution delay. Every darkroom kernel run and report PDF so
+  far (r4, r5, L 0.5 vs L 0.7, senk/TTX final) includes the wash-in. Switching them to `regimes`
+  is offered, not started.
 - **senk/TTX report pages carry a placeholder groups label**; rename when the groups are given.
 - **Spike-file agreement obligations, not started** (cerebro `docs/spike-file.md`): refuse a
   klab whose spike sha256 is not current; record spike cell/revision/sha256, db4 and tables
@@ -92,7 +108,8 @@ Method 2 fit failures, and the rest. Do not start them without Tony.
 **Housekeeping:**
 - Every worktree was removed 2026-12-18 (Tony: "clean up the worktrees"), and the local branches
   merged into `main` were deleted. Left: the unmerged local branch `lab-review-progress` (an
-  earlier draft of work now on `main`, also on origin) and every remote branch.
+  earlier draft of work now on `main`, also on origin) and every remote branch. The worktree
+  `colonel_kernel-worktrees/lab-regimes` (merged) is left while its viewer runs; remove it after.
 
 ## Conventions that bite
 
