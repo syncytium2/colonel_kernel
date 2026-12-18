@@ -65,12 +65,15 @@ first (canonical), then this.
   human decisions on treat1 and treat2"). 9 senk/TTX baseline verdicts were carried over, marked
   as such, only where the pairs20 baseline window equals the baseline period (same frames, same
   data). The 12-18 morning log stays in `senk-ttx_final_20261215/` as the record.
+- **Kernel review finished (Tony, 2026-12-18)** on both folders. Every reviewed window kernel,
+  with its verdict, exported for jsMLspike's settings check (`export_mlspike.mjs`, Stage 1 input
+  shape): darkroom `kernel_reviewed_for_jsmlspike_20261218/`.
 
 ## ▶ Next action
 
-Review kernels on the Kernel review page (`#lab-review`), one study at a time, on the delayed
-windows. Start the viewer with the two re-sent folders only and the pinned jsMLspike checkout
-(without it a Vite error overlay covers the page):
+Kernel review is done. Next is jsMLspike's settings check against the exported kernels (their
+lane). To look at a kernel again, start the viewer with the two re-sent folders only and the
+pinned jsMLspike checkout (without it a Vite error overlay covers the page):
 
 ```powershell
 $env:CK_LAB_RAW_DIR = "<Dropbox>\data\rawF_kernel_test\export-r5_20261207_timing_20261218;<Dropbox>\data\rawF_kernel_test\senk-ttx_final_20261215_timing_20261218"
@@ -86,10 +89,11 @@ npm run lab-dev
   page default is `finite`.
 - **No null yet** for an amplitude ratio or shape difference between windows; the pre-AP null
   has not been run on the r5 kernels (it has on senk/TTX baseline).
-- **The kernel report scripts still use the periods** (`scripts/kernel-report/kernel_extract.mjs`
-  `--regions`, `pre_ap_null.mjs`): no solution delay. Every darkroom kernel run and report PDF so
-  far (r4, r5, L 0.5 vs L 0.7, senk/TTX final) includes the wash-in. Switching them to `regimes`
-  is offered, not started.
+- **Every darkroom kernel run and report PDF before 2026-12-18** (r4, r5, L 0.5 vs L 0.7,
+  senk/TTX final) was made on the bare periods, so its treatment kernels include the wash-in.
+  Fixed in `report-regimes` (merged 2026-12-18): `kernel_extract.mjs` recovers on the reviewed
+  windows by default and refuses a file without them; `pre_ap_null.mjs` tests the baseline window
+  the kernels were made on. Those older outputs are not redrawn; regenerate before using any.
 - **senk/TTX report pages carry a placeholder groups label**; rename when the groups are given.
 - **Spike-file agreement obligations, not started** (cerebro `docs/spike-file.md`): refuse a
   klab whose spike sha256 is not current; record spike cell/revision/sha256, db4 and tables
