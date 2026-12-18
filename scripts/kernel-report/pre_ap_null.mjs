@@ -11,7 +11,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseLabRecording } from '../../src/lib/lab/recording.js';
-import { analyzeVariants, analysisWindows } from '../../src/lib/lab/compare.js';
+import { analyzeVariants } from '../../src/lib/lab/compare.js';
 import { oneRoi } from '../../src/lib/lab/oneRoi.js';
 import { recoverKernel, nextPow2 } from '../../src/lib/core/deconvolve.js';
 import { rasterize } from '../../src/lib/core/rasterize.js';
@@ -25,7 +25,7 @@ if (!OUT) {
   process.exit(2);
 }
 const kj = JSON.parse(readFileSync(KJ, 'utf8'));
-const PARAMS = { near: [-1, -0.3], far: [-5, -2], nA: 500, shiftA: '20 s .. T-20 s', nB: 200, shiftB: '+/-10 .. +/-40 s', lambda: kj.settings.lambda, extraction: kj.settings.variant, window: 'baseline (first region)', cells: onlyAccepted ? 'verdict accept' : 'every analyzable baseline kernel' };
+const PARAMS = { near: [-1, -0.3], far: [-5, -2], nA: 500, shiftA: '20 s .. T-20 s', nB: 200, shiftB: '+/-10 .. +/-40 s', lambda: kj.settings.lambda, extraction: kj.settings.variant, window: `first window of kernels.json (${kj.settings.windows ?? 'periods'})`, cells: onlyAccepted ? 'verdict accept' : 'every analyzable baseline kernel' };
 const cells = kj.cells.filter((c) => c.windows[0]?.analyzable && (!onlyAccepted || c.verdict.kernel === 'accept'));
 
 const avg = (k, a, b) => {
@@ -53,7 +53,10 @@ const results = {};
 for (const c of cells) {
   const rec = await parseLabRecording(readFileSync(path.join(kj.klabFolder, c.file), 'utf8'));
   const one = oneRoi(rec, rec.targetIndex ?? 0);
-  const w = analysisWindows(rec)[1];
+  // The baseline window kernels.json was recovered on (its first window: the reviewed baseline, e.g.
+  // "baseline pairs20"), not the file's first period: the two differ wherever baseline is longer than
+  // the reviewed window (2026-12-18).
+  const w = c.windows[0];
   const r = analyzeVariants(one, { roiIndex: 0, startS: w.startS, endS: w.endS, lambda: PARAMS.lambda, fvMode: kj.settings.fvMode });
   const v = r.variants.find((x) => x.id === PARAMS.extraction);
   const n = r.times.length;
