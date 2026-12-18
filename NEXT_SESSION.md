@@ -31,6 +31,11 @@ first (canonical), then this.
   blanked windows arrive as NaN, and kernel recovery leaves them out of the fit (masked recovery).
   The free-vector under a mask has three modes (`finite` default, `hide`, `fft-flagged`), and
   Tony kept all three (2026-12-06).
+- **Darkroom cleaned (2026-12-18, Tony: "so no one gets confused").** Every kernel output made
+  before 2026-12-18, including each darkroom folder named in this section, was moved unchanged
+  into `<Dropbox>/darkroom/colonel_kernel/_superseded_before_20261218/` (README says why). The
+  only current kernel output is `kernel_reviewed_for_jsmlspike_20261218/`. interface2's two
+  `_timing_20261218_test` data folders were deleted.
 - **Kernels, APV+CNQX then gabazine cohort, on export-r4 (PROVISIONAL, 2026-12-07):** ROI-1
   kernels per treatment region and per jsMLspike 5-min window, both masked estimators, both
   zeroing rules. Folder and README:
@@ -60,7 +65,7 @@ first (canonical), then this.
   Treatment windows start at period + 120 s; baseline is its last 20 min. Merged `lab-regimes`:
   the lab pages review keyed files on those windows (Tony: "kernel needs only pairs20") and say
   in red when a file has none. **Superseded, do not review from:** `senk-ttx_final_20261215/`,
-  `export-r5_20261207/`, and both `_test` folders.
+  `export-r5_20261207/`.
 - **Verdicts.** The new folders' logs start clean of treat1/treat2 decisions (Tony: "clear all
   human decisions on treat1 and treat2"). 9 senk/TTX baseline verdicts were carried over, marked
   as such, only where the pairs20 baseline window equals the baseline period (same frames, same
@@ -93,7 +98,8 @@ npm run lab-dev
   senk/TTX final) was made on the bare periods, so its treatment kernels include the wash-in.
   Fixed in `report-regimes` (merged 2026-12-18): `kernel_extract.mjs` recovers on the reviewed
   windows by default and refuses a file without them; `pre_ap_null.mjs` tests the baseline window
-  the kernels were made on. Those older outputs are not redrawn; regenerate before using any.
+  the kernels were made on. Those older outputs are not redrawn (now in darkroom
+  `_superseded_before_20261218/`); regenerate before using any.
 - **senk/TTX report pages carry a placeholder groups label**; rename when the groups are given.
 - **Spike-file agreement obligations, not started** (cerebro `docs/spike-file.md`): refuse a
   klab whose spike sha256 is not current; record spike cell/revision/sha256, db4 and tables
@@ -114,8 +120,9 @@ Method 2 fit failures, and the rest. Do not start them without Tony.
   merged into `main` were deleted. Left: the unmerged local branch `lab-review-progress` (an
   earlier draft of work now on `main`, also on origin) and every remote branch. End of 2026-12-18:
   `lab-regimes` and `report-regimes` merged, their worktree removed and branches deleted; no
-  worktree left, viewer stopped. Superseded `_test` export folders (interface2's) not deleted:
-  Tony's call.
+  worktree left, viewer stopped. interface2's `_test` export folders deleted (Tony, 2026-12-18).
+  Still present, not asked about: `rawF_kernel_test/_provisional/` (the 12-14 senk/TTX
+  provisional exports).
 
 ## Conventions that bite
 
