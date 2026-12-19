@@ -304,7 +304,11 @@
   {#if onLabPage && navFolded}
     <button class="navunfold" onclick={() => (navFolded = false)} title="Show the tabs">▾ tabs</button>
   {:else}
-  <p class="home"><a href="https://tonydefazio.com/">&larr; tonydefazio.com</a></p>
+  <!-- One row: the way back, the title, the tabs (Tony, 2026-12-19). The title is the page's
+       h1 on every tab; Tab 0's hero no longer repeats it. -->
+  <header class="topbar">
+  <a class="home" href="https://tonydefazio.com/" aria-label="Back to tonydefazio.com">&larr;<span class="home-text">&nbsp;tonydefazio.com</span></a>
+  <h1 class="apptitle">Colonel Kernel</h1>
   <nav class="tabs">
     <button class:active={tab === 0} onclick={() => (tab = 0)} title="What this tool is + the mathematical reference">0 · Start here</button>
     <button class:active={tab === 1} onclick={() => (tab = 1)}>1 · Convolution</button>
@@ -342,6 +346,7 @@
       <button class="navfoldbtn" onclick={() => (navFolded = true)} title="Fold the tabs away">▴ hide tabs</button>
     {/if}
   </nav>
+  </header>
   {/if}
 
   <!-- The AP-independent dial: app chrome, not a rail control, so it is in the SAME place on
@@ -619,25 +624,48 @@
     text-align: left;
   }
 
+  /* One row: back link, title, tabs. The tabs take the rest of the row and scroll sideways
+     when it runs out, rather than wrapping each label onto three lines. */
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex: none;
+    min-width: 0;
+  }
   .home {
     flex: none;
-    margin: 0;
     font-size: 13px;
-  }
-  .home a {
     color: var(--accent);
     text-decoration: none;
+    white-space: nowrap;
   }
-  .home a:hover { text-decoration: underline; }
+  .home:hover { text-decoration: underline; }
+  .apptitle {
+    flex: none;
+    margin: 0;
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+    color: var(--text-h);
+    white-space: nowrap;
+  }
 
   /* tab nav + width toggle */
   .tabs {
     display: flex;
     gap: 6px;
     align-items: center;
-    flex: none;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
+  .tabs::-webkit-scrollbar { display: none; }
   .tabs button {
+    flex: none;
+    white-space: nowrap;
     font: inherit;
     font-size: 14px;
     font-weight: 500;
@@ -677,23 +705,20 @@
     font-family: var(--mono) !important;
     font-size: 13px !important;
   }
-  /* Phone: the nav is one compact row that scrolls sideways, instead of four buttons wrapping
-     to three lines each and taking a third of the screen before any content (2026-12-15).
-     The width toggle goes: there is no width to choose on a phone. */
+  /* Phone: the same single row, tightened. The back link shrinks to its arrow (the label is
+     kept for screen readers by aria-label), the title to 15px, and the tabs scroll sideways
+     in what is left. The width toggle goes: there is no width to choose on a phone. */
   @media (max-width: 640px) {
     .appmain {
       padding: 10px 12px;
       gap: 8px;
     }
-    .tabs {
-      overflow-x: auto;
-      scrollbar-width: none;
-      gap: 5px;
-    }
-    .tabs::-webkit-scrollbar { display: none; }
+    .topbar { gap: 10px; }
+    .home { font-size: 18px; line-height: 1; }
+    .home-text { display: none; }
+    .apptitle { font-size: 15px; }
+    .tabs { gap: 5px; }
     .tabs button {
-      flex: none;
-      white-space: nowrap;
       font-size: 13px;
       padding: 5px 10px;
     }

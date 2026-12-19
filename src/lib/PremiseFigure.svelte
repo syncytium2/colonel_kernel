@@ -273,9 +273,9 @@
      buttons on one row. */
   @media (max-width: 640px) {
     .premise { padding: 8px 8px 8px; margin-bottom: 16px; }
-    /* 380 = the 360 budgeted for nav, card, raster, jump row and Safari's floating toolbar,
-       plus the one-line touch hint. */
-    .trace { height: clamp(170px, calc(100dvh - 380px), 460px); }
+    /* 350 = the one-row header (~55px), card, raster, touch hint, jump row, and ~100px for
+       Safari's floating toolbar. */
+    .trace { height: clamp(170px, calc(100dvh - 350px), 460px); }
     .jump-label { display: none; }
     .jump { justify-content: center; }
     .hint { width: 100%; text-align: center; font-size: 12px; }

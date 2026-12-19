@@ -155,12 +155,12 @@
        nothing gave `.bands` a height, so every band collapsed to its basis: 0px plots, with
        the next band's title and legend drawn over the last one's trace. Here `.bands` takes
        the first screen: the viewport less the nav and the AP-independent dial above it
-       (~170px on a phone) and ~100px for iOS Safari's toolbar, which floats over the page. */
+       (~140px on a phone, with the one-row header) and ~100px for iOS Safari's toolbar, which floats over the page. */
     .plots { order: -1; }
     .bands {
       order: -1;
       flex: none;
-      height: clamp(300px, calc(100dvh - 270px), 720px);
+      height: clamp(300px, calc(100dvh - 240px), 720px);
     }
     .kernel-sq { order: -1; }
   }

@@ -59,8 +59,8 @@
 
 <div class="help">
   <header class="hero">
-    <p class="eyebrow">Start here</p>
-    <h1>Colonel Kernel</h1>
+    <!-- The title is the app header's h1, on the one top row with the back link and the
+         tabs (2026-12-19); the hero keeps what the header does not say. -->
     <p class="tagline">
       A friendly tool for a single idea: a burst of neural spikes gets turned into
       a smooth calcium signal, and we want to see the <em>shape</em> that links the two.
@@ -244,20 +244,6 @@
   }
 
   .hero { margin: 8px 0 24px; }
-  .eyebrow {
-    font-size: 12px;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--accent);
-    font-weight: 700;
-    margin: 0 0 8px;
-  }
-  .hero h1 {
-    font-size: 34px;
-    color: var(--text-h);
-    margin: 0 0 10px;
-    letter-spacing: -0.01em;
-  }
   .tagline {
     font-size: 19px;
     line-height: 1.5;
@@ -444,7 +430,6 @@
   }
   @media (max-width: 640px) {
     .hero { margin-top: 4px; }
-    .hero h1 { font-size: 28px; }
     .tagline { font-size: 17px; }
   }
 </style>
