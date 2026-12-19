@@ -193,7 +193,9 @@
     background: var(--bg);
   }
   .band { min-height: 0; }
-  .trace { height: clamp(190px, 27vh, 310px); }
+  /* The figure opens Tab 0 (Help.svelte), so the trace takes what the first screen leaves
+     after the nav (~140px), the raster, the controls and a first line of caption (~260px). */
+  .trace { height: clamp(220px, calc(100dvh - 400px), 520px); }
   /* The raster takes an EXPLICIT Plot height rather than `fill`: it owns the shared x-axis,
      and uPlot reserves ~50px for ticks plus the title, so inside a short fill container it
      spent the whole box on the axis and left the plot area 0px tall — the stems rendered

@@ -424,23 +424,25 @@
     .mc-arrow { margin-left: 0; }
   }
 
-  /* Phone: lead with the figure (Tony, 2026-12-15). It opens the page, filling the first
-     screen; the hero and every word of the argument follow it. Done by visual order only, so
-     the DOM (and a screen reader) still reads hero → problem → figure → argument: the figure
-     is canvas, and its text equivalent belongs after the sentence that introduces it.
-     `display: contents` lifts the problem section's children into the column so the figure
-     can be ordered ahead of the hero, which sits outside that section. */
+  /* Lead with the figure, at every width (Tony: phone 2026-12-15, desktop 2026-12-19, "the
+     figure must go at the top. there's too much text above it"). It opens the page; the hero
+     and every word of the argument follow it. Done by visual order only, so the DOM (and a
+     screen reader) still reads hero → problem → figure → argument: the figure is canvas, and
+     its text equivalent belongs after the sentence that introduces it. `display: contents`
+     lifts the problem section's children into the column so the figure can be ordered ahead
+     of the hero, which sits outside that section. */
+  .help {
+    display: flex;
+    flex-direction: column;
+    padding-top: 0;
+  }
+  .help > *, .problem > * { flex-shrink: 0; } /* .help scrolls; its items never squeeze */
+  .problem { display: contents; }
+  .help :global(.premise) {
+    order: -1;
+    margin-top: 0;
+  }
   @media (max-width: 640px) {
-    .help {
-      display: flex;
-      flex-direction: column;
-      padding-top: 0;
-    }
-    .problem { display: contents; }
-    .help :global(.premise) {
-      order: -1;
-      margin-top: 0;
-    }
     .hero { margin-top: 4px; }
     .hero h1 { font-size: 28px; }
     .tagline { font-size: 17px; }
