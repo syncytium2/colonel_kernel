@@ -126,8 +126,8 @@
     <div class="note subtle">
       Trace + kernel come from <strong>Tab 1</strong>. Change the spikes, kernel,
       or noise there, then return here to see how recovery copes. The
-      <em>AP-independent calcium</em> dial under the tabs works on this trace from
-      any tab — one signal, one dial.
+      <em>AP-independent calcium</em> slider under the tabs works on this trace from
+      any tab — one signal, one slider.
     </div>
   {/snippet}
 

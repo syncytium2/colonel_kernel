@@ -103,13 +103,13 @@
     <figure class="fig">
       <picture>
         <source media="(max-width: 640px)" srcset={fitPhoneSvg} />
-        <img src={fitSvg} alt="Two panels. The kernel recovered from the simulated trace lies close to the true one. The trace predicted from the spikes and that kernel follows the spike-driven transients and stays near zero under the slow event. Bars below show the share of variance explained: about a quarter for the trace as shown, about three quarters without the slow event, and more than 90% without all three events." />
+        <img src={fitSvg} alt="Three panels. A: the kernel recovered from the simulated trace lies close to the true one. B: the trace predicted from the spikes and that kernel follows the spike-driven transients and stays near zero under the slow event. C: the share of variance explained: about a quarter for the trace as shown, about three quarters without the slow event, and more than 90% without all three events." />
       </picture>
       <figcaption>
         What Tab 2's default method (free-vector) returns for the trace above. A: the dashed
         kernel is the one the trace was built from. B: shading marks where the slow event starts;
-        the small rise in the prediction before the second burst is noise in the part of the kernel that
-        precedes the spike. C: how much of the trace's variance the recovered kernel explains.
+        the small rise in the prediction before the second burst is calcium from the spike-free
+        events that leaked into the part of the kernel before the spike. C: how much of the trace's variance the recovered kernel explains.
       </figcaption>
     </figure>
     <p class="plain">
@@ -143,7 +143,8 @@
       isolated spike. If one kernel links spikes to calcium, they should roughly agree. If they do
       not, find out why. One cause is not the kernel's fault: when spikes crowd together, the STA
       blurs and has few isolated spikes left to average. By default the STA covers 1 s on each
-      side of the spike, so it checks the rise and the peak, not the decay.
+      side of the spike, so with a slow indicator, as in the trace above, it checks the rise and
+      the peak but little of the decay.
     </p>
     <p class="plain">
       Agreement is a consistency check, not proof. All four start from the same recording, so

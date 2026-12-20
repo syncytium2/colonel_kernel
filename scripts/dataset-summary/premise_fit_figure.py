@@ -43,7 +43,7 @@ def draw(size, grid, fs, name, **adjust):
     a.axhline(0, color="#ddd", lw=0.8)
     a.plot(fit["lag"], fit["kernel"], color=MACHINE, lw=2, label="recovered")
     a.plot(fit["lag"], fit["trueKernel"], color="#111", lw=1.5, ls=(0, (4, 2.5)), label="true")
-    a.set_xlim(-2, 5)
+    a.set_xlim(-5, 5)
     a.set_title("A  The kernel looks believable", fontsize=fs + 1.5, weight="bold", loc="left")
     a.set_xlabel("time after spike (s)", fontsize=fs)
     b.axvspan(slow["atS"] + d["shadeS"][0], slow["atS"] + d["shadeS"][1], color=MARK, alpha=0.3, lw=0)
@@ -59,7 +59,7 @@ def draw(size, grid, fs, name, **adjust):
     for ax in (a, b):
         ax.set_ylabel("dF/F₀", fontsize=fs)
         ax.tick_params(labelsize=fs - 1)
-        ax.legend(fontsize=fs - 0.5, frameon=False, loc="upper right", handlelength=1.3)
+        ax.legend(fontsize=fs - 0.5, frameon=False, loc="upper left" if ax is a else "upper right", handlelength=1.3)
         for side in ("top", "right"):
             ax.spines[side].set_visible(False)
     for i, (_, r2) in enumerate(BARS):

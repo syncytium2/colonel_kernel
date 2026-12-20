@@ -1362,7 +1362,7 @@
                  where the control is: a contaminated recovery must never be mistakable for
                  a measurement of the loaded file. -->
             {#if apIndepMix > 0}
-              <span class="contam" title="Synthetic AP-independent calcium is mixed into this trace — the recovery below is not a measurement of the loaded file. Clear it with the dial under the tabs.">
+              <span class="contam" title="Synthetic AP-independent calcium is mixed into this trace — the recovery below is not a measurement of the loaded file. Clear it with the slider under the tabs.">
                 ⚠ AP-independent mix {apIndepMix.toFixed(2)} — synthetic
               </span>
             {/if}

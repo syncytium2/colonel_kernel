@@ -342,8 +342,8 @@
   <p>
     Every deconvolution is read against an <strong>independent</strong> spike-triggered average
     (STA): the mean trace snippet in a symmetric window around each isolated spike (in Tab&nbsp;2,
-    &plusmn;1&nbsp;s by default and adjustable from 0.25 to 3&nbsp;s, so by default it tests the
-    kernel&rsquo;s rise and peak rather than its decay). STA assumes
+    &plusmn;1&nbsp;s by default and adjustable from 0.25 to 3&nbsp;s, so by default it tests
+    little of a slow indicator&rsquo;s decay). STA assumes
     no kernel and solves no inverse problem, so agreement between STA and the deconvolved kernel is
     a primary &ldquo;is there a real kernel?&rdquo; signal. It shares the deconvolved kernel&rsquo;s
     <code>zeroIndex</code> origin so the two are comparable sample-for-sample about lag&nbsp;0.
@@ -597,8 +597,9 @@ https://kernel.tonydefazio.com/methods</div>
       with a Laplacian smoothness prior, the same well-established convention used by standard
       constrained-least-squares deconvolution (for example, MATLAB&rsquo;s
       <a href="https://www.mathworks.com/help/images/ref/deconvreg.html" target="_blank" rel="noopener"><cite>deconvreg</cite></a>).
-      The tool sets the regularization strength directly with a slider, where <code>deconvreg</code>
-      searches for it from a noise-power setting and a range. For calcium imaging, Rupprecht et al.
+      The tool sets the regularization strength directly with a slider; by default
+      <code>deconvreg</code> searches for it within a range, given a noise power, though it also
+      accepts a fixed value. For calcium imaging, Rupprecht et al.
       2021 (cited above; Extended Data Fig.&nbsp;1) extracted linear kernels from ground-truth
       recordings by regularized linear deconvolution based on spike times, and tested each
       neuron&rsquo;s kernel by its variability across the recording.</li>

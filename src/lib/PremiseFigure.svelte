@@ -51,7 +51,7 @@
       if (v > hi) hi = v;
     }
     const pad = (hi - lo) * 0.06;
-    return [lo - pad, hi + 2 * pad]; // headroom for the band labels
+    return [lo - pad, hi + (PHONE ? 3 : 2) * pad]; // headroom for the band labels
   })();
 
   let zoom = $state.raw(null); // [min,max], or null = full view
