@@ -33,7 +33,7 @@ import { tauRailed, peakAtBoundary, normalizeUnitPeak, rebinCounts } from './rea
 import { kernelDiagnostics, compareKernels } from './kernel-diagnostics.js';
 import { sigmaForLevel, addAWGN, mulberry32, SIGMA_COHORT_TYPICAL } from './noise.js';
 import { loadCsv } from './load-csv.js';
-import { spikeTriggeredAverage } from './sta.js';
+import { spikeTriggeredAverage, staOntoKernel } from './sta.js';
 import * as XLSX from 'xlsx';
 import { simulatePremise, SIM, EVENT_SHAPES } from './premise-sim.js';
 import {
@@ -1179,6 +1179,21 @@ function round2(v) {
     near(pinchView([20, 40], full, 0.5, 0.25, 1, 1), [25, 45]));
   ok('zoom: a pan at full range goes nowhere', near(pinchView(full, full, 0.2, 0.8, 1, 1), full));
   ok('zoom: pinching out past full stops at full', isFull(pinchView([20, 40], full, 0.5, 0.5, 0.01, 1), full));
+}
+
+// --- STA on the kernel's lag grid (Tab 2's overlays) ------------------------
+// The STA must land at its own lag whatever window it was computed with: Tab 2 drew a ±2 s STA
+// as if it were ±1 s, one second late, on every multi-region recording.
+{
+  const dt = 0.1, ws = 50;
+  for (const w of [1, 2, 3]) {
+    const n = Math.round(w / dt);
+    const samples = new Array(2 * n + 1).fill(0);
+    samples[n + 3] = 1; // a peak at +0.3 s
+    const on = staOntoKernel({ samples }, 2 * ws + 1, ws);
+    ok(`sta: a ±${w} s STA peaking at +0.3 s is drawn at +0.3 s`, on.indexOf(1) === ws + 3, `index ${on.indexOf(1) - ws}`);
+  }
+  ok('sta: an empty STA draws nothing', staOntoKernel({ empty: true }, 11, 5).every((v) => v === null));
 }
 
 // --- summary ----------------------------------------------------------------

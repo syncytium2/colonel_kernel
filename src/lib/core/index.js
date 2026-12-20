@@ -40,7 +40,7 @@ export { kernelDiagnostics, compareKernels, preZeroBaselineMean } from './kernel
 // pure, framework-free, so the Svelte readout stays wiring and the logic is test-covered.
 export { tauRailed, peakAtBoundary, normalizeUnitPeak, rebinCounts } from './readout.js';
 // STA (ADR-0005): the model-free cross-method validation partner for the kernel.
-export { spikeTriggeredAverage } from './sta.js';
+export { spikeTriggeredAverage, staOntoKernel } from './sta.js';
 // CSV ingestion (ADR-0016): one region's exported CSV → the signal contract.
 export { loadCsv } from './load-csv.js';
 // Windowed (sub-window) recovery (ADR-0027): region-local kernel/STA over a windowed
