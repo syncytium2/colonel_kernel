@@ -96,9 +96,10 @@ version control. Don't conflate them.
 - **`docs/doc_review_process.md`** — the **murderboard**: the anti-slop review process any
   document deliverable runs through before delivery. Call it up with **`/murderboard`**
   (`.claude/skills/murderboard/`); the two gates are `tools/murderboard_freshness.sh` (is this
-  copy current?) and `tools/murderboard_roster.sh` (did every role leave a trace?). All five
-  files are vendored from `syncytium2/murderboard` (see ADR-0037); do not edit the vendored
-  copies — update by re-copying upstream.
+  copy current?) and `tools/murderboard_roster.sh` (did every role leave a trace?). The ten
+  files listed in `.murderboard-vendor.json` are vendored from `syncytium2/murderboard` (see
+  ADR-0037); do not edit the vendored copies — update by re-copying upstream with
+  `python3 tools/murderboard_revendor.py`, which bumps each file's stamp surgically.
 - **Cross-project practice** — `<Dropbox>/Richard DeFazio/team_webapp_practice/`. Lessons that
   apply to more than one of my web apps (this one and `fireflies`), so a fix found here isn't
   rediscovered there. Distinct from the `team_colonel_kernel/` data bus: no contract, no
