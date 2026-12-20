@@ -39,6 +39,7 @@
   // on Tab 0 so naive users meet it up front instead of hunting for it behind a
   // modal. Imported as a bundled, same-origin URL (CSP-safe, no egress).
   import methodsSvg from './assets/methods_explainer.svg?url';
+  import methodsPhoneSvg from './assets/methods_explainer_phone.svg?url'; // same figure, stacked
 
   // Relative link (not root-absolute) so it resolves correctly under any base
   // path, and opens in a new tab so the reader keeps their place in the app.
@@ -59,61 +60,91 @@
 
 <div class="help">
   <header class="hero">
-    <!-- The title is the app header's h1, on the one top row with the back link and the
-         tabs (2026-12-19); the hero keeps what the header does not say. -->
+    <!-- The title is the app header's h1. This line defines the kernel before anything uses it;
+         the build dates are in the footer. -->
     <p class="tagline">
-      A friendly tool for a single idea: a burst of neural spikes gets turned into
-      a smooth calcium signal, and we want to see the <em>shape</em> that links the two.
+      Colonel Kernel recovers the <strong>kernel</strong>, the calcium shape that one spike
+      adds, and shows you how much of the recording that shape explains.
     </p>
-    {#if bornISO || updatedISO}
-      <p class="born">
-        {#if bornISO}<span>Born {prettyDate(bornISO)}</span>{/if}
-        {#if bornISO && updatedISO}<span class="sep">·</span>{/if}
-        {#if updatedISO}<span>Last updated {prettyDate(updatedISO)}</span>{/if}
-      </p>
-    {/if}
   </header>
 
   <!-- The problem, before any explanation of the tool. -->
   <section class="problem">
     <h2>The problem, in one trace</h2>
-    <p class="plain">
-      Here is what a well-behaved recording would look like, and what actually turns up in
-      one. The ticks along the bottom are action potentials, arriving in bursts of one to
-      five; the trace above them is the calcium signal.
-    </p>
     <PremiseFigure />
     <p class="plain">
-      Every burst stamps down the same shape once per spike, so a five-spike burst makes a
-      transient about five times a single spike's. That is the whole assumption this tool
-      exists to test &mdash; and mostly it holds. But <strong>three</strong> of the calcium
-      events here have <em>no action potentials underneath them at all</em>, and the tallest
-      is bigger than anything the spikes produced.
+      Most of this simulated trace follows one rule: every spike adds the same calcium shape,
+      so a five-spike burst makes a transient about five times a single spike's. That rule is
+      the assumption Colonel Kernel lets you test.
     </p>
     <p class="plain">
-      <strong>Zoom in on one</strong> &mdash; drag across the trace, or use the jump buttons
-      &mdash; and look at its shape. One is tall, brief and symmetric, up and down at the
-      same rate. Another rises more slowly and then takes most of a minute to fall, with a
-      later burst riding on its decaying tail. Neither looks like the spike-driven transients
-      around them, and that is the tell: whatever produced them, it was not an action
-      potential.
+      <strong>Three</strong> calcium events break it. Each starts with no action potentials
+      beneath it. <strong>Zoom in on one</strong>, or use the jump buttons, and look at its
+      shape. The slow event is the tallest thing in the trace; it takes most of a minute to
+      fall, and a later burst rides on its tail. The two brief events are symmetric, up and
+      down at the same rate. None of the three has the quick rise and slower decay of the
+      spike-driven transients.
+    </p>
+    <!-- The two percentages are tested: core.test.mjs, "premise-sim: … of the variance". -->
+    <p class="plain">
+      Give this trace to a method that assumes every calcium event came from a spike, and it
+      still returns a believable kernel. What gives the problem away is the fit: that kernel
+      explains about a quarter of the trace's variance, against more than 90% once the three
+      events are removed. So Colonel Kernel reports the kernel and the evidence for it side by
+      side, and the judgment is yours.
     </p>
     <p class="plain">
-      Real recordings do this. Hand that trace to a tool that assumes every calcium event
-      came from a spike, and it will happily return a kernel &mdash; one distorted by events
-      the spikes never caused.
-    </p>
-    <p class="plain">
-      That is the problem this tool exists for. Colonel Kernel <strong>measures</strong> the
-      relationship between spikes and calcium &mdash; recovering the shape that links them, or
-      showing you when no single shape does &mdash; rather than assuming the two are coupled.
+      Here we know what the three events are, because we put them there. We have seen events
+      like these in a real recording, where the cause is harder to settle: calcium that no
+      spike triggered, an unusual response to a spike, a spike the recording missed, or a
+      neighboring cell.
     </p>
   </section>
 
-  <!-- Prominent path to the serious document — first thing a professional sees. -->
+  <section class="plain">
+    <h2>What it does</h2>
+    <p>
+      A calcium indicator brightens quickly after a spike, then fades. That is the kernel, and
+      when spikes come close together their kernels add up into the trace you record.
+    </p>
+    <p>
+      Tab 1 runs this forward: build a trace from spikes and a kernel. Tab 2 runs it backward:
+      take a recording whose spikes you already know and <strong>recover the kernel</strong>,
+      with four checks on it: the kernel's shape, how much of the trace it explains, how
+      stable it is, and whether the methods agree.
+    </p>
+  </section>
+
+  <section class="explainer">
+    <h2>The idea in one picture</h2>
+    <p class="plain">
+      Three recovery methods and the spike-triggered average (STA) each look for a kernel in
+      their own way. If one kernel links spikes to calcium, they should roughly agree. If they
+      do not, find out why, with one exception: the STA is expected to blur when spikes crowd
+      together.
+    </p>
+    <p class="plain">
+      Agreement is a consistency check, not proof. All four use the same spikes and the same
+      trace, so also check how much of the trace the kernel explains.
+    </p>
+    <figure class="fig">
+      <a href={methodsSvg} target="_blank" rel="noopener" title="Open full size in a new tab">
+        <picture>
+          <source media="(max-width: 640px)" srcset={methodsPhoneSvg} />
+          <img src={methodsSvg} alt="Spikes convolved with an unknown kernel give the calcium signal. Four ways to look for that kernel: free-vector, parametric, shaped, and the spike-triggered average (STA), each shown with the kernel it recovers against the true one." />
+        </picture>
+      </a>
+      <figcaption>
+        Three recovery methods and the STA, side by side. Illustrative curves, not data.
+        <a href={methodsSvg} target="_blank" rel="noopener">Open full size ↗</a>
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- The path to the serious document, once the page has said what the tool is. -->
   <a class="methods-cta" href={METHODS_URL} target="_blank" rel="noopener">
     <span class="mc-left">
-      <span class="mc-kicker">For scientists &amp; citation</span>
+      <span class="mc-kicker">To check or cite the method</span>
       <span class="mc-title">Methods &amp; Mathematical Reference</span>
       <span class="mc-sub">
         The full mathematics, algorithms, validation rules, and a suggested citation —
@@ -123,41 +154,6 @@
     <span class="mc-arrow" aria-hidden="true">↗</span>
   </a>
 
-  <section class="plain">
-    <h2>What is this?</h2>
-    <p>
-      When a neuron fires, a calcium indicator lights up and then fades — a quick rise
-      and a slow decay. Fire several times close together and those little glows pile
-      up into one wavy trace. The single glow-shape that gets stamped down for every
-      spike is called the <strong>kernel</strong>.
-    </p>
-    <p>
-      Colonel Kernel lets you work with that relationship in both directions: build a
-      trace from spikes and a kernel, or — the main event — take a <em>real</em>
-      recording where the spikes are already known and <strong>recover the kernel</strong>.
-      Crucially, it will also tell you honestly when there <em>isn&rsquo;t</em> one clean
-      shape that fits — which is often the scientifically interesting answer.
-    </p>
-  </section>
-
-  <section class="explainer">
-    <h2>The idea in one picture</h2>
-    <p class="plain">
-      There are several ways to ask &ldquo;is there a kernel here?&rdquo; &mdash; and the honest
-      trick is to try them all at once. If a real kernel exists, they roughly agree; when they
-      disagree, that disagreement is itself the finding.
-    </p>
-    <figure class="fig">
-      <a href={methodsSvg} target="_blank" rel="noopener" title="Open full size in a new tab">
-        <img src={methodsSvg} alt="Four ways to ask if there is a calcium kernel: free-vector, parametric, shaped, and spike-triggered average (STA). If a real kernel exists, all four roughly agree; disagreement is the diagnostic." />
-      </a>
-      <figcaption>
-        The four recovery methods, side by side.
-        <a href={methodsSvg} target="_blank" rel="noopener">Open full size ↗</a>
-      </figcaption>
-    </figure>
-  </section>
-
   <section class="cards">
     <h2>The three tabs</h2>
     <div class="grid">
@@ -165,8 +161,8 @@
         <span class="badge">Tab 1</span>
         <span class="c-title">Convolution</span>
         <span class="c-body">
-          Start here to build intuition. Place some spikes, pick a kernel shape, and
-          watch the calcium trace appear. This is the gentle warm-up.
+          Build intuition: place some spikes, pick a kernel shape, and watch the calcium
+          trace appear.
         </span>
         <span class="c-go">Open Tab 1 →</span>
       </button>
@@ -176,25 +172,25 @@
         <span class="c-title">Kernel recovery</span>
         <span class="c-body">
           The real tool. Load a recording with known spikes and a measured trace, and
-          Colonel Kernel works backwards to find the kernel — and scores how much to
-          trust it.
+          Colonel Kernel works backward to the kernel and reports four checks to help you
+          judge how far to trust it.
         </span>
         <span class="c-go">Open Tab 2 →</span>
       </button>
 
-      <div class="card static">
-        <span class="badge">Tab 3</span>
+      <button class="card" onclick={() => onNavigate?.(3)}>
+        <span class="badge">Tab 3 · in progress</span>
         <span class="c-title">Spike inference</span>
         <span class="c-body">
-          An honest demonstration of the <em>hard</em> reverse problem — guessing spikes
-          from a trace — shown so you can see why specialized tools exist for it.
-          <em>(In progress.)</em>
+          The <em>hard</em> reverse problem: guessing spikes from a trace. A demonstration of
+          why specialized tools exist for it.
         </span>
-      </div>
+        <span class="c-go">Open Tab 3 →</span>
+      </button>
     </div>
     <p class="jump">
       Already have a recording of your own?
-      <button class="inline-link" onclick={jumpToOwnData}>See what the file needs to look like ↓</button>
+      <button class="inline-link" onclick={jumpToOwnData}>Bring your own recording ↓</button>
     </p>
   </section>
 
@@ -202,9 +198,9 @@
     <h2>Your first run in 30 seconds</h2>
     <ol>
       <li>Open <button class="inline-link" onclick={() => onNavigate?.(1)}>Tab 1</button>
-        and hit <strong>↻ random 0.1 Hz</strong> to scatter some spikes.</li>
-      <li>Try different <strong>kernel</strong> shapes and sliders — see the output trace update live.</li>
-      <li>Nudge <strong>Measurement noise</strong> up to make it look like real data.</li>
+        and hit <strong>↻ random 0.1 Hz</strong> to draw a fresh set of spikes.</li>
+      <li>Try different <strong>kernel</strong> shapes and sliders, and see the output trace update live.</li>
+      <li>Slide <strong>Measurement noise</strong> up and down to see what it does to the trace.</li>
       <li>Jump to <button class="inline-link" onclick={() => onNavigate?.(2)}>Tab 2</button>
         to recover the kernel from that signal.</li>
       <li>Ready for real data? Take the template below, drop it into Tab 2 to watch the
@@ -217,33 +213,34 @@
   <section class="reassure">
     <div class="r-icon" aria-hidden="true">🔒</div>
     <div>
-      <h3>Your data never leaves your computer</h3>
+      <h3>Your recordings never leave your computer</h3>
       <p>
-        Everything runs inside your browser. There is no server, no upload, and no
-        tracking — Colonel Kernel makes no network requests at all, so unpublished
-        recordings stay entirely on your machine.
+        Everything runs inside your browser. There is no upload, no tracking, and no server
+        that receives your data. The only requests this page makes are for the app's own files.
       </p>
     </div>
   </section>
 
-  <p class="footnote">
-    Want the rigorous version — equations, algorithms, and interpretation rules you can
-    cite? Read the
-    <a href={METHODS_URL} target="_blank" rel="noopener">Methods &amp; Mathematical Reference</a>.
-  </p>
+  <footer class="footnote">
+    <a href={METHODS_URL} target="_blank" rel="noopener">Methods &amp; Mathematical Reference ↗</a>
+    {#if bornISO || updatedISO}
+      <p class="born">
+        {#if bornISO}<span>Born {prettyDate(bornISO)}</span>{/if}
+        {#if updatedISO}<span>Last updated {prettyDate(updatedISO)}</span>{/if}
+      </p>
+    {/if}
+  </footer>
 </div>
 
 <style>
   .help {
-    max-width: 860px;
-    margin: 0 auto;
     padding: 8px 4px 60px;
     overflow-y: auto;
     flex: 1;
     min-height: 0;
   }
 
-  .hero { margin: 8px 0 24px; }
+  .hero { margin: 4px 0 0; }
   .tagline {
     font-size: 19px;
     line-height: 1.5;
@@ -252,23 +249,23 @@
     max-width: 60ch;
   }
   .born {
-    margin: 12px 0 0;
+    margin: 10px 0 0;
     font-size: 13px;
     color: var(--text-muted, var(--text));
     font-family: var(--mono);
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 4px 20px;
   }
-  .born .sep { opacity: 0.5; }
 
   /* --- prominent CTA to the serious document --- */
   .methods-cta {
     display: flex;
     align-items: center;
     gap: 18px;
-    margin: 4px 0 34px;
+    margin: 12px 0 8px;
     padding: 20px 24px;
+    box-sizing: border-box;
     border: 1px solid var(--accent-border);
     border-left: 4px solid var(--accent);
     border-radius: 12px;
@@ -287,22 +284,20 @@
     letter-spacing: 0.1em;
     text-transform: uppercase;
     font-weight: 700;
-    color: var(--accent);
+    color: var(--accent-ink);
   }
   .mc-title { font-size: 20px; font-weight: 650; color: var(--text-h); }
   .mc-sub { font-size: 14.5px; color: var(--text); line-height: 1.5; }
-  .mc-arrow { margin-left: auto; font-size: 30px; color: var(--accent); flex: none; }
+  .mc-arrow { margin-left: auto; font-size: 30px; color: var(--accent-ink); flex: none; }
 
   section { margin: 30px 0; }
   h2 { font-size: 21px; color: var(--text-h); margin: 0 0 12px; }
-  .plain p, p.plain { font-size: 16.5px; line-height: 1.62; color: var(--text); max-width: 66ch; }
+  .plain p, p.plain { font-size: 16.5px; line-height: 1.62; color: var(--text); max-width: 66ch; margin: 0; }
+  .plain p + p, p.plain + p.plain { margin-top: 0.8em; }
 
   /* --- explainer figure (the "help document") --- */
   .fig { margin: 16px 0 0; }
-  /* the premise figure has prose after it (the explainer's is last in its
-     section), so it needs the bottom margin the shared rule omits */
-  .problem .fig { margin-bottom: 20px; }
-  .fig a { display: block; }
+  .fig > a { display: block; }
   .fig img {
     display: block;
     width: 100%;
@@ -326,7 +321,8 @@
     font-size: 13.5px;
     color: var(--text-muted, var(--text));
   }
-  figcaption a { font-weight: 600; margin-left: 10px; white-space: nowrap; }
+  figcaption a { display: inline; font-weight: 600; margin-left: 6px; white-space: nowrap; }
+  .fig figcaption a, .footnote a { color: var(--accent-ink); }
 
   /* --- three-tab cards --- */
   .grid {
@@ -348,7 +344,6 @@
     color: var(--text);
     cursor: pointer;
   }
-  .card.static { cursor: default; }
   button.card:hover {
     border-color: var(--accent-border);
     box-shadow: var(--shadow);
@@ -359,11 +354,11 @@
     font-weight: 700;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: var(--accent);
+    color: var(--accent-ink);
   }
   .c-title { font-size: 18px; font-weight: 650; color: var(--text-h); }
   .c-body { font-size: 14.5px; line-height: 1.5; color: var(--text); }
-  .c-go { margin-top: auto; font-size: 14px; font-weight: 600; color: var(--accent); }
+  .c-go { margin-top: auto; font-size: 14px; font-weight: 600; color: var(--accent-ink); }
 
   .jump {
     margin: 14px 0 0;
@@ -379,7 +374,7 @@
     background: none;
     border: none;
     padding: 0;
-    color: var(--accent);
+    color: var(--accent-ink);
     font-weight: 600;
     cursor: pointer;
   }
@@ -394,6 +389,7 @@
     border: 1px solid var(--border);
     border-radius: 12px;
     background: var(--bg-soft, var(--code-bg));
+    box-sizing: border-box;
   }
   .r-icon { font-size: 26px; flex: none; line-height: 1.2; }
   .reassure h3 { margin: 0 0 6px; font-size: 16px; color: var(--text-h); }
@@ -422,14 +418,25 @@
     flex-direction: column;
     padding-top: 0;
   }
-  .help > *, .problem > * { flex-shrink: 0; } /* .help scrolls; its items never squeeze */
+  /* .help scrolls, the full width of the window; its items never squeeze, and each is a centered
+     860px column, except the premise figure, which may use a wide monitor. */
+  .help { align-items: center; }
+  .help > :global(*), .problem > :global(*) {
+    flex-shrink: 0;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 860px;
+  }
   .problem { display: contents; }
+  .problem > h2 { margin-top: 26px; }
+  .problem > p { padding-right: calc(860px - 66ch); max-width: 860px; }
   .help :global(.premise) {
     order: -1;
+    max-width: 1280px;
     margin-top: 0;
   }
   @media (max-width: 640px) {
-    .hero { margin-top: 4px; }
     .tagline { font-size: 17px; }
+    .problem > p { padding-right: 0; }
   }
 </style>

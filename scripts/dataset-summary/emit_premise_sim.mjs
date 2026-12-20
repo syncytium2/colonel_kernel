@@ -39,7 +39,6 @@ writeFileSync(
       tauRise: s.params.tauRise,
       tauDecay: s.params.tauDecay,
       apAmp: s.params.apAmp,
-      independentTauDecay: s.params.independentTauDecay,
       sigma: s.params.sigma,
       rateHz: s.params.rateHz,
     },

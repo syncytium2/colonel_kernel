@@ -22,7 +22,7 @@ nothing uploaded.
 
 ## Why this tool exists
 
-![Three panels of a simulated recording. Top: 139 action potentials in 46 bursts of one to five, shown as red ticks beneath a blue calcium trace, with three calcium events shaded. Bottom left: one shaded event enlarged, a tall brief symmetric transient with no action potentials beneath it, next to an ordinary burst. Bottom right: another, rising more slowly and decaying for most of a minute, with a later burst riding on its tail.](docs/img/premise_sim.png)
+![Three panels of a simulated recording. Top: 139 action potentials in 46 bursts of one to five, shown as red ticks beneath a blue calcium trace, with the onsets of three calcium events shaded. Bottom left: one shaded event enlarged, a brief symmetric transient with no action potentials beneath it, next to an ordinary burst. Bottom right: another, rising more slowly and decaying for most of a minute, with a later burst riding on its tail.](docs/img/premise_sim.png)
 
 The red ticks are action potentials, arriving in bursts of one to five; the blue trace is
 the calcium signal. Every burst stamps down the same shape once per spike, so a five-spike
@@ -120,7 +120,8 @@ The reasoning behind this contract is in
 
 ## Your recordings stay in your browser
 
-The app has no backend and makes no network requests once the page has loaded. Your file is
+The app has no backend and makes no third-party network requests; the only ones it makes are for
+its own files. Your file is
 read, analyzed and plotted in the browser, and is never sent anywhere by this tool.
 
 - **No backend.** Every computation — convolution, FFT, deconvolution — runs locally.
@@ -160,7 +161,7 @@ npm run preview    # serve the built bundle
 `npm install` fetches SheetJS from `cdn.sheetjs.com` rather than the npm registry
 ([ADR-0036](docs/adr/0036-sheetjs-install-from-maintained-tarball.md) explains why), so
 behind a registry mirror or proxy that URL has to be reachable. It is a build-time fetch
-only — the shipped app still makes no network requests.
+only — the shipped app still makes no third-party requests.
 
 Tests and checks:
 

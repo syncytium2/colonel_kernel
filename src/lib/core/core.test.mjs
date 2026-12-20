@@ -933,6 +933,35 @@ ok('spikeSufficiency: at/above floor → sufficient', spikeSufficiency(25, 0.2, 
   ok('premise-sim: a 5-AP cluster sums well above a 1-AP one',
     p5 > p1 * 3.5 && p5 < p1 * 5.2, `1AP ${p1.toFixed(4)}, 5AP ${p5.toFixed(4)}`);
 
+  // The page says "bursts of one to five" and "once per spike": both must hold for what is DRAWN.
+  const seen = [];
+  for (const t of sim.spikes) {
+    const b = seen[seen.length - 1];
+    if (b && t - b[b.length - 1] < 1) b.push(t);
+    else seen.push([t]);
+  }
+  ok('premise-sim: bursts stay separate, so the reader sees as many as the caption counts',
+    seen.length === sim.clusters.length && seen.every((b) => b.length <= SIM.maxApsPerCluster),
+    `${seen.length} seen, ${sim.clusters.length} declared`);
+  ok('premise-sim: every spike lands in its own sample, so each one adds a kernel',
+    rasterize(sim.spikes, makeGrid({ sampleRate: SIM.rateHz, duration: SIM.durationS }), { amplitudeMode: 'unit' }).collisions === 0);
+
+  // What Tab 0 says recovery does with this trace: a believable kernel, and a collapsed fit.
+  {
+    const grid = makeGrid({ sampleRate: SIM.rateHz, duration: SIM.durationS });
+    const run = (samples) => recoverRegion({ name: 'premise', grid, rois: [{ samples }], spikeTimes: sim.spikes }, { stability: false });
+    const dirty = run(sim.calcium);
+    const clean = run(sim.calcium.map((v, i) => v - sim.apIndependent[i]));
+    const r2s = `with: fv ${dirty.fv.r2.toFixed(3)}, pm ${dirty.pm.r2.toFixed(3)}; without: fv ${clean.fv.r2.toFixed(3)}, pm ${clean.pm.r2.toFixed(3)}`;
+    ok('premise-sim: with the three events, the kernel explains about a quarter of the variance',
+      [dirty.fv.r2, dirty.pm.r2].every((r) => r > 0.2 && r < 0.3), r2s);
+    ok('premise-sim: without them, it explains more than 90%',
+      [clean.fv.r2, clean.pm.r2].every((r) => r > 0.9), r2s);
+    ok('premise-sim: the kernel itself still peaks near the true time and height',
+      [dirty.fv, dirty.pm].every((m) => Math.abs(m.peakLagS - 0.6) <= 0.25 && Math.abs(m.peakAmp / SIM.apAmp - 1) < 0.2),
+      `fv ${dirty.fv.peakLagS}/${dirty.fv.peakAmp}, pm ${dirty.pm.peakLagS}/${dirty.pm.peakAmp}`);
+  }
+
   // The figure's entire argument: these events have no spike under them.
   const clear = sim.independentEvents.every((e) =>
     sim.spikes.every((t) => Math.abs(t - e.atS) > 4 * SIM.tauDecay));

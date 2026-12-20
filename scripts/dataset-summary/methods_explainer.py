@@ -1,7 +1,10 @@
 #!/usr/bin/env python
 # One-page, graphics-first explainer of the four kernel-recovery methods.
 # Synthetic illustrative curves (data-safe). Colors match the dataset-summary PDF.
-#   darkroom/venv/bin/python darkroom/methods_explainer.py
+#   <python with matplotlib> scripts/dataset-summary/methods_explainer.py
+# writes darkroom/methods_explainer.{pdf,png,svg} and the stacked phone version,
+# darkroom/methods_explainer_phone.svg
+import os
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
@@ -18,9 +21,11 @@ def dexp(t, tr, td, amp):
 k_true = dexp(lag, 0.25, 1.5, 1.0)
 rng = np.random.default_rng(7)
 
+plt.rcParams["svg.hashsalt"] = "colonel-kernel"  # stable element ids
+os.makedirs("darkroom", exist_ok=True)
 fig = plt.figure(figsize=(15, 9.6))
 fig.suptitle("Four ways to ask if there is a calcium kernel", fontsize=24, weight="bold", y=0.982)
-fig.text(0.5, 0.923, "the kernel = the calcium bump caused by ONE action potential",
+fig.text(0.5, 0.923, "the kernel = the calcium bump caused by ONE action potential  (dashed gray = the true kernel)",
          ha="center", fontsize=13, color="#555", style="italic")
 
 # ── TOP: the problem (spikes ⊛ kernel = calcium) ────────────────────────────────
@@ -73,25 +78,26 @@ def card(gpos, color, name, tag_lines, good, watch, draw):
     axpic.set_xlabel("time after spike (s)", fontsize=8)
     axpic.set_title("recovered kernel", fontsize=8, color="#888")
 
+CARDS = []
 def d_dec(ax):
     ax.plot(lag, k_true + 0.06*rng.standard_normal(lag.size) - 0.05*lag/5, color=C_DEC, lw=1.6)
-card(gs[0, 0], C_DEC, "FREE-VECTOR",
+CARDS.append((C_DEC, "FREE-VECTOR",
      ["Mathematically undo the", "mixing (spikes → calcium).", "No shape assumed."],
-     "recovers ANY shape", "wiggly, baseline can drift", d_dec)
+     "recovers ANY shape", "wiggly, baseline can drift", d_dec)); card(gs[divmod(len(CARDS) - 1, 2)], *CARDS[-1])
 
 def d_par(ax):
     ax.plot(lag, dexp(lag, 0.32, 1.7, 1.02), color=C_PAR, lw=2.6)
-    ax.text(0.7, 0.9, "rise", fontsize=8, color=C_PAR); ax.text(2.6, 0.5, "decay", fontsize=8, color=C_PAR)
-card(gs[0, 1], C_PAR, "PARAMETRIC",
+    ax.text(-0.35, 0.5, "rise", fontsize=8, color=C_PAR, ha="right"); ax.text(2.6, 0.5, "decay", fontsize=8, color=C_PAR)
+CARDS.append((C_PAR, "PARAMETRIC",
      ["Assume the shape (fast", "rise + slow decay); fit", "just a few numbers."],
-     "clean, few knobs", "wrong if the shape differs", d_par)
+     "clean, few knobs", "wrong if the shape differs", d_par)); card(gs[divmod(len(CARDS) - 1, 2)], *CARDS[-1])
 
 def d_con(ax):
     y = k_true + 0.015*rng.standard_normal(lag.size); y[lag < 0] *= 0.3
     ax.plot(lag, y, color=C_CON, lw=2.2)
-card(gs[1, 0], C_CON, "SHAPED",
+CARDS.append((C_CON, "SHAPED",
      ["Undo the mixing, but keep", "it behaving — smooth, flat", "baseline, no pre-spike bump."],
-     "flexible AND clean", "penalties can bias the shape", d_con)
+     "flexible AND clean", "penalties can bias the shape", d_con)); card(gs[divmod(len(CARDS) - 1, 2)], *CARDS[-1])
 
 def d_sta(ax):
     for _ in range(5):
@@ -99,14 +105,38 @@ def d_sta(ax):
                 color=C_STA, lw=0.6, alpha=0.28)
     blur = np.convolve(k_true, np.ones(25)/25, mode="same")
     ax.plot(lag, blur/blur.max(), color=C_STA, lw=2.6)
-card(gs[1, 1], C_STA, "STA",
-     ["Snip the calcium around", "every spike and just", "average the snippets."],
-     "simple, assumption-free", "blurs when spikes crowd", d_sta)
+CARDS.append((C_STA, "STA",
+     ["Spike-triggered average:", "snip the calcium around", "every spike (pale), average."],
+     "simple, no shape assumed", "blurs when spikes crowd", d_sta)); card(gs[divmod(len(CARDS) - 1, 2)], *CARDS[-1])
 
-fig.text(0.5, 0.035, "If a real kernel exists, all four roughly AGREE.   Disagreement is the diagnostic.",
+fig.text(0.5, 0.035, "A real kernel should make all four roughly AGREE.   Also check how much of the trace it explains.",
          ha="center", fontsize=13.5, weight="bold", color="#333")
 
 fig.savefig("darkroom/methods_explainer.pdf")
 fig.savefig("darkroom/methods_explainer.png", dpi=140)
-fig.savefig("darkroom/methods_explainer.svg")  # for the in-app "About the methods" modal
+fig.savefig("darkroom/methods_explainer.svg", metadata={"Date": None})  # for the in-app "About the methods" modal
 print("wrote darkroom/methods_explainer.pdf (+ .png, .svg)")
+
+# ── PHONE: the same figure stacked, so its text is readable at ~350 px wide ───────
+ph = plt.figure(figsize=(5.2, 13.6))
+ph.text(0.5, 0.985, "Four ways to ask if there is\na calcium kernel", fontsize=17, weight="bold", ha="center", va="top")
+ph.text(0.5, 0.937, "the kernel = the calcium bump caused by\nONE action potential (dashed = the true kernel)",
+        ha="center", va="top", fontsize=11, color="#555", style="italic")
+top = ph.add_gridspec(3, 1, left=0.46, right=0.95, top=0.895, bottom=0.685, hspace=0.35)
+rows = [("action potentials\n(we MEASURE these)", "#000"), ("⊛  the KERNEL\n(unknown)", "#b00"), ("=  calcium signal\n(we MEASURE this)", "#000")]
+axs = [ph.add_subplot(top[i]) for i in range(3)]
+axs[0].eventplot([spk], colors="#333", lineoffsets=0.5, linelengths=0.85, linewidths=2); axs[0].set_xlim(0, 9)
+axs[1].plot(lag, k_true, color="#333", lw=2.5); axs[1].set_xlim(-2, 7)
+axs[2].plot(t_ca, ca, color=C_DEC, lw=1.2); axs[2].set_xlim(0, 9)
+for a, (txt, c) in zip(axs, rows):
+    a.axis("off")
+    a.text(-0.06, 0.5, txt, transform=a.transAxes, ha="right", va="center", fontsize=11, weight="bold", color=c)
+fig = ph  # card() draws on the current figure
+gs = ph.add_gridspec(4, 1, left=0.04, right=0.96, top=0.665, bottom=0.085, hspace=0.36)
+_g = [gs[i] for i in range(4)]
+for g, args in zip(_g, CARDS):
+    card(g, *args)
+ph.text(0.5, 0.045, "A real kernel should make all four roughly AGREE.\nAlso check how much of the trace it explains.",
+        ha="center", va="top", fontsize=11, weight="bold", color="#333")
+ph.savefig("darkroom/methods_explainer_phone.svg", metadata={"Date": None})
+print("wrote darkroom/methods_explainer_phone.svg")

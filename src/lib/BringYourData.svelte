@@ -59,19 +59,20 @@
   <h2>Bring your own recording</h2>
   <p class="plain">
     Colonel Kernel needs two things from you: a <strong>calcium trace</strong> and the
-    <strong>spike times you already know</strong> — from paired ephys, or any source you
-    trust. It does not find the spikes for you; knowing them is what makes the recovered
-    kernel a measurement rather than a guess.
+    <strong>spike times you already know</strong> — from paired ephys, or another
+    source independent of the calcium trace. It does not find the spikes for you; knowing them
+    is what makes measuring the kernel possible. Your recording is never uploaded: the file is
+    read, and the template is built, inside your browser.
   </p>
 
   <div class="cta-row">
     <button class="dl primary" onclick={downloadXlsx} disabled={xlsxState === 'working'}>
       <span class="dl-title">{label(xlsxState, 'Download the template workbook')}</span>
-      <span class="dl-sub">.xlsx · recommended · supports regions</span>
+      <span class="dl-sub">.xlsx · recommended · several time regions</span>
     </button>
     <button class="dl" onclick={downloadCsv} disabled={csvState === 'working'}>
       <span class="dl-title">{label(csvState, 'Download the CSV version')}</span>
-      <span class="dl-sub">.csv · no spreadsheet needed · single region</span>
+      <span class="dl-sub">.csv · no spreadsheet needed · one time region</span>
     </button>
   </div>
 
@@ -80,13 +81,12 @@
   {/if}
 
   <p class="plain tip">
-    The template is not an empty skeleton — it is a small working recording
-    ({TEMPLATE_FACTS.frames} frames at {TEMPLATE_FACTS.rateHz} Hz, {TEMPLATE_FACTS.rois} ROIs,
-    {TEMPLATE_FACTS.regions.length} regions).
+    The template is a small working recording
+    ({TEMPLATE_FACTS.frames.toLocaleString('en-US')} frames at {TEMPLATE_FACTS.rateHz} Hz, {TEMPLATE_FACTS.rois} ROIs; the workbook
+    also marks {TEMPLATE_FACTS.regions.length} time regions, baseline and high K⁺).
     <strong>Download it and drop it straight into
     <button class="inline-link" onclick={() => onNavigate?.(2)}>Tab 2</button></strong>:
-    a kernel comes out, and you have seen the whole loop work before you risk your own
-    data on a format you have never watched succeed. Then paste your columns over the
+    a kernel comes out. Once you have seen the loop work, paste your own columns over the
     example rows.
   </p>
 
@@ -162,10 +162,6 @@
     </p>
   </details>
 
-  <p class="plain privacy">
-    Nothing you load is uploaded, and neither is anything you download — the template is
-    built inside your browser. Colonel Kernel makes no network requests at all.
-  </p>
 </section>
 
 <style>
@@ -202,12 +198,11 @@
   .dl:disabled { opacity: 0.6; cursor: progress; }
   .dl.primary {
     border-color: var(--accent);
-    background: var(--accent);
-    color: #fff;
+    background: var(--accent-ink);
+    color: var(--on-accent);
   }
-  .dl.primary .dl-sub { color: rgba(255, 255, 255, 0.85); }
+  .dl.primary .dl-sub { color: inherit; }
   .dl-title { font-size: 15.5px; font-weight: 650; }
-  .dl.primary .dl-title { color: #fff; }
   .dl-sub { font-size: 12.5px; font-family: var(--mono); color: var(--text); }
 
   .failure {
@@ -218,14 +213,13 @@
   }
 
   .tip { margin-top: 0; }
-  .privacy { font-size: 14px; margin-bottom: 0; }
 
   .inline-link {
     font: inherit;
     background: none;
     border: none;
     padding: 0;
-    color: var(--accent);
+    color: var(--accent-ink);
     font-weight: 600;
     cursor: pointer;
   }
@@ -259,8 +253,7 @@
   th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text); }
   td:first-child { white-space: nowrap; }
   .req, .opt { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; }
-  .req { color: var(--accent); font-weight: 700; }
-  .opt { opacity: 0.7; }
+  .req { color: var(--accent-ink); font-weight: 700; }
   code {
     font-family: var(--mono);
     font-size: 0.92em;

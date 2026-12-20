@@ -717,7 +717,13 @@
     .home { font-size: 18px; line-height: 1; }
     .home-text { display: none; }
     .apptitle { font-size: 15px; }
-    .tabs { gap: 5px; }
+    /* The fade at the right edge says the row scrolls; the padding clears it at the end. */
+    .tabs {
+      gap: 5px;
+      padding-right: 28px;
+      -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent);
+      mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent);
+    }
     .tabs button {
       font-size: 13px;
       padding: 5px 10px;

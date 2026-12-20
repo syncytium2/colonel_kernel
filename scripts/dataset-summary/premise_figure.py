@@ -37,6 +37,9 @@ REPO = pathlib.Path(__file__).resolve().parents[2]
 TRACE_COLOR = "#1f77b4"
 TICK_COLOR = "red"
 MARK_COLOR = "#f0a800"
+# Onset only, as the live figure shades it (PremiseFigure.svelte SHADE_S): shading the slow
+# event's tail covered a later burst, the opposite of what the caption says.
+SHADE_S = (-3, 9)
 
 
 def load(path):
@@ -63,7 +66,7 @@ def main():
     ap.add_argument(
         "--zoom-pad",
         type=float,
-        default=28.0,
+        default=36.0,
         help="seconds of context either side of the highlighted AP-independent event",
     )
     args = ap.parse_args()
@@ -111,14 +114,14 @@ def main():
         ylim,
         f"Simulated recording — {len(spikes)} action potentials in "
         f"{len(d['clusters'])} bursts of 1–5 (red ticks), plus "
-        f"{len(events)} calcium events with no action potentials (shaded)",
+        f"{len(events)} calcium events that start with none (onsets shaded)",
     )
     for e in events:
-        ax_top.axvspan(e["atS"] - 6, e["atS"] + 14, color=MARK_COLOR, alpha=0.16, zorder=0)
+        ax_top.axvspan(e["atS"] + SHADE_S[0], e["atS"] + SHADE_S[1], color=MARK_COLOR, alpha=0.16, zorder=0)
 
     label = {
-        "narrow": "tall, brief, near-symmetric",
-        "slow": "medium rise, very slow decay",
+        "narrow": "brief, symmetric",
+        "slow": "slower rise, very slow decay",
     }
     for col, e in enumerate(picks):
         pad = args.zoom_pad if e.get("shape") == "narrow" else args.zoom_pad * 1.6
@@ -134,10 +137,10 @@ def main():
             band_h,
             (z0, z1),
             ylim,
-            f"no-AP event, {label.get(e.get('shape'), e.get('shape'))} "
+            f"spike-free event, {label.get(e.get('shape'), e.get('shape'))} "
             f"— {z0:.0f}–{z1:.0f} s",
         )
-        ax.axvspan(e["atS"] - 2, e["atS"] + pad * 0.75, color=MARK_COLOR, alpha=0.16, zorder=0)
+        ax.axvspan(e["atS"] + SHADE_S[0], e["atS"] + SHADE_S[1], color=MARK_COLOR, alpha=0.16, zorder=0)
         if col > 0:
             ax.set_ylabel("")
 
