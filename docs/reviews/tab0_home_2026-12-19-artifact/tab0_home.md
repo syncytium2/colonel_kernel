@@ -1,8 +1,8 @@
-# Tab 0 "Start here" — rendered page, as shipped
+# Tab 0 "Start here" — rendered page, as repaired
 
-Rendered from the built bundle of commit 353c163 (live as `assets/index-DVy-0gIK.js`), served by
+Rendered from the built bundle of commit 67f8ebe (not deployed), served by
 `vite preview`, in Chrome. Text is the page's `innerText` in **visual** order: the header row, then
-the premise figure (which CSS orders first), then the rest of the page in DOM order. The figure's
+the premise figure (which CSS orders first), then the rest of the page in DOM order. The figure card's last paragraph ("A simulated recording: …") is visually hidden and read only by screen readers. The figure's
 plots are canvas and carry no text; see the screenshots.
 
 Generators: `src/App.svelte` (header), `src/lib/Help.svelte` (page), `src/lib/PremiseFigure.svelte`
@@ -48,94 +48,92 @@ Colonel Kernel
 ### Premise figure (first on the page)
 
 ```
-Drag either band to zoom · double-click to reset
+Drag across the plot to zoom · double-click to reset
 Jump to:
 brief event 1
 slow event
 brief event 2
-Simulated, not a recording — the model the tool assumes, plus three violations of it. The shaded events have no action potentials beneath them. The dF/F₀ axis stays fixed as you zoom, so amplitudes remain comparable.
-10,800 samples · 139 spikes in 46 bursts · 3 unexplained events
+whole trace
 
-A simulated recording: 139 action potentials in 46 bursts of one to five, shown as ticks in a band beneath the calcium trace. Each burst produces a transient roughly proportional to the number of spikes in it. Three further calcium events have no action potentials beneath them at all — one tall, brief and symmetric, one rising slowly and decaying for most of a minute, and a third brief one. Neither shape matches the spike-driven transients. Open the rendered figure ↗
+A simulated recording: 139 action potentials in 46 bursts of one to 5, shown as ticks in a band beneath the calcium trace. Each burst produces a transient roughly proportional to the number of spikes in it. 3 more calcium events start with no action potentials beneath them. In time order: a brief, symmetric one; a slow one, the tallest in the trace, which decays for most of a minute while a later burst arrives on its tail; and a second brief one. None of them matches the shape of the spike-driven transients.
+
+Simulated, not a recording.  Shading marks where three calcium events start with no action potentials beneath them; every other transient comes from a burst of spikes. Zoom in to count the spikes in a burst. The dF/F₀ axis stays fixed as you zoom. Open as an image ↗
+10,800 samples · 139 spikes in 46 bursts · 3 spike-free events
 ```
 
 ### Rest of the page
 
 ```
-A friendly tool for a single idea: a burst of neural spikes gets turned into a smooth calcium signal, and we want to see the shape that links the two.
-
-Born June 21, 2026
-·
-Last updated December 19, 2026
+Colonel Kernel recovers the kernel, the calcium shape that one spike adds, and shows you how much of the recording that shape explains.
 
 The problem, in one trace
 
-Here is what a well-behaved recording would look like, and what actually turns up in one. The ticks along the bottom are action potentials, arriving in bursts of one to five; the trace above them is the calcium signal.
+Most of this simulated trace follows one rule: every spike adds the same calcium shape, so a five-spike burst makes a transient about five times a single spike's. That rule is the assumption Colonel Kernel lets you test.
 
-Every burst stamps down the same shape once per spike, so a five-spike burst makes a transient about five times a single spike's. That is the whole assumption this tool exists to test — and mostly it holds. But three of the calcium events here have no action potentials underneath them at all, and the tallest is bigger than anything the spikes produced.
+Three calcium events break it. Each starts with no action potentials beneath it. Zoom in on one, or use the jump buttons, and look at its shape. The slow event is the tallest thing in the trace; it takes most of a minute to fall, and a later burst rides on its tail. The two brief events are symmetric, up and down at the same rate. None of the three has the quick rise and slower decay of the spike-driven transients.
 
-Zoom in on one — drag across the trace, or use the jump buttons — and look at its shape. One is tall, brief and symmetric, up and down at the same rate. Another rises more slowly and then takes most of a minute to fall, with a later burst riding on its decaying tail. Neither looks like the spike-driven transients around them, and that is the tell: whatever produced them, it was not an action potential.
+Give this trace to a method that assumes every calcium event came from a spike, and it still returns a believable kernel. What gives the problem away is the fit: that kernel explains about a quarter of the trace's variance, against more than 90% once the three events are removed. So Colonel Kernel reports the kernel and the evidence for it side by side, and the judgment is yours.
 
-Real recordings do this. Hand that trace to a tool that assumes every calcium event came from a spike, and it will happily return a kernel — one distorted by events the spikes never caused.
+Here we know what the three events are, because we put them there. We have seen events like these in a real recording, where the cause is harder to settle: calcium that no spike triggered, an unusual response to a spike, a spike the recording missed, or a neighboring cell.
 
-That is the problem this tool exists for. Colonel Kernel measures the relationship between spikes and calcium — recovering the shape that links them, or showing you when no single shape does — rather than assuming the two are coupled.
+What it does
 
-FOR SCIENTISTS & CITATION
-Methods & Mathematical Reference
-The full mathematics, algorithms, validation rules, and a suggested citation — a standalone, printable document you can reference in your work.
-↗
-What is this?
+A calcium indicator brightens quickly after a spike, then fades. That is the kernel, and when spikes come close together their kernels add up into the trace you record.
 
-When a neuron fires, a calcium indicator lights up and then fades — a quick rise and a slow decay. Fire several times close together and those little glows pile up into one wavy trace. The single glow-shape that gets stamped down for every spike is called the kernel.
-
-Colonel Kernel lets you work with that relationship in both directions: build a trace from spikes and a kernel, or — the main event — take a real recording where the spikes are already known and recover the kernel. Crucially, it will also tell you honestly when there isn’t one clean shape that fits — which is often the scientifically interesting answer.
+Tab 1 runs this forward: build a trace from spikes and a kernel. Tab 2 runs it backward: take a recording whose spikes you already know and recover the kernel, with four checks on it: the kernel's shape, how much of the trace it explains, how stable it is, and whether the methods agree.
 
 The idea in one picture
 
-There are several ways to ask “is there a kernel here?” — and the honest trick is to try them all at once. If a real kernel exists, they roughly agree; when they disagree, that disagreement is itself the finding.
+Three recovery methods and the spike-triggered average (STA) each look for a kernel in their own way. If one kernel links spikes to calcium, they should roughly agree. If they do not, find out why, with one exception: the STA is expected to blur when spikes crowd together.
 
-The four recovery methods, side by side.
-Open full size ↗
+Agreement is a consistency check, not proof. All four use the same spikes and the same trace, so also check how much of the trace the kernel explains.
+
+Three recovery methods and the STA, side by side. Illustrative curves, not data. Open full size ↗
+TO CHECK OR CITE THE METHOD
+Methods & Mathematical Reference
+The full mathematics, algorithms, validation rules, and a suggested citation — a standalone, printable document you can reference in your work.
+↗
 The three tabs
 TAB 1
 Convolution
-Start here to build intuition. Place some spikes, pick a kernel shape, and watch the calcium trace appear. This is the gentle warm-up.
+Build intuition: place some spikes, pick a kernel shape, and watch the calcium trace appear.
 Open Tab 1 →
 TAB 2 · FLAGSHIP
 Kernel recovery
-The real tool. Load a recording with known spikes and a measured trace, and Colonel Kernel works backwards to find the kernel — and scores how much to trust it.
+The real tool. Load a recording with known spikes and a measured trace, and Colonel Kernel works backward to the kernel and reports four checks to help you judge how far to trust it.
 Open Tab 2 →
-TAB 3
+TAB 3 · IN PROGRESS
 Spike inference
-An honest demonstration of the hard reverse problem — guessing spikes from a trace — shown so you can see why specialized tools exist for it. (In progress.)
+The hard reverse problem: guessing spikes from a trace. A demonstration of why specialized tools exist for it.
+Open Tab 3 →
 
-Already have a recording of your own? See what the file needs to look like ↓
+Already have a recording of your own? Bring your own recording ↓
 
 Your first run in 30 seconds
-Open Tab 1 and hit ↻ random 0.1 Hz to scatter some spikes.
-Try different kernel shapes and sliders — see the output trace update live.
-Nudge Measurement noise up to make it look like real data.
+Open Tab 1 and hit ↻ random 0.1 Hz to draw a fresh set of spikes.
+Try different kernel shapes and sliders, and see the output trace update live.
+Slide Measurement noise up and down to see what it does to the trace.
 Jump to Tab 2 to recover the kernel from that signal.
 Ready for real data? Take the template below, drop it into Tab 2 to watch the loop work, then paste your own recording over it.
 Bring your own recording
 
-Colonel Kernel needs two things from you: a calcium trace and the spike times you already know — from paired ephys, or any source you trust. It does not find the spikes for you; knowing them is what makes the recovered kernel a measurement rather than a guess.
+Colonel Kernel needs two things from you: a calcium trace and the spike times you already know — from paired ephys, or another source independent of the calcium trace. It does not find the spikes for you; knowing them is what makes measuring the kernel possible. Your recording is never uploaded: the file is read, and the template is built, inside your browser.
 
 Download the template workbook
-.xlsx · recommended · supports regions
+.xlsx · recommended · several time regions
 Download the CSV version
-.csv · no spreadsheet needed · single region
+.csv · no spreadsheet needed · one time region
 
-The template is not an empty skeleton — it is a small working recording (1200 frames at 10 Hz, 2 ROIs, 2 regions). Download it and drop it straight into Tab 2: a kernel comes out, and you have seen the whole loop work before you risk your own data on a format you have never watched succeed. Then paste your columns over the example rows.
+The template is a small working recording (1,200 frames at 10 Hz, 2 ROIs; the workbook also marks 2 time regions, baseline and high K⁺). Download it and drop it straight into Tab 2: a kernel comes out. Once you have seen the loop work, paste your own columns over the example rows.
 
 What the file has to contain
-
-Nothing you load is uploaded, and neither is anything you download — the template is built inside your browser. Colonel Kernel makes no network requests at all.
-
 🔒
-Your data never leaves your computer
+Your recordings never leave your computer
 
-Everything runs inside your browser. There is no server, no upload, and no tracking — Colonel Kernel makes no network requests at all, so unpublished recordings stay entirely on your machine.
+Everything runs inside your browser. There is no upload, no tracking, and no server that receives your data. The only requests this page makes are for the app's own files.
 
-Want the rigorous version — equations, algorithms, and interpretation rules you can cite? Read the Methods & Mathematical Reference.
+Methods & Mathematical Reference ↗
+
+Born June 21, 2026
+Last updated December 19, 2026
 ```
