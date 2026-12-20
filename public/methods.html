@@ -32,7 +32,7 @@
     "headline": "Recovering calcium-indicator kernels from ground-truth spike trains by regularized deconvolution",
     "name": "Colonel Kernel — Methods & Mathematical Reference",
     "url": "https://kernel.tonydefazio.com/methods",
-    "dateModified": "2026-07-12",
+    "dateModified": "2026-12-19",
     "author": { "@type": "Person", "name": "Richard Anthony DeFazio" },
     "about": {
       "@type": "WebApplication",
@@ -60,7 +60,7 @@
     </p>
     <div class="docmeta">
       <span>Version <b>0.1.0</b></span>
-      <span>Revised <b>2026-12-14</b></span>
+      <span>Revised <b>December 19, 2026</b></span>
       <span>Status <b>Stable reference</b></span>
       <span>License <b>MIT (software)</b></span>
     </div>
@@ -341,7 +341,9 @@
   <h2 id="sta"><span class="num">7</span>Spike-triggered averaging (validation partner)</h2>
   <p>
     Every deconvolution is read against an <strong>independent</strong> spike-triggered average
-    (STA): the mean trace snippet in a symmetric window around each isolated spike. STA assumes
+    (STA): the mean trace snippet in a symmetric window around each isolated spike (in Tab&nbsp;2,
+    &plusmn;1&nbsp;s by default and adjustable from 0.25 to 3&nbsp;s, so by default it tests the
+    kernel&rsquo;s rise and peak rather than its decay). STA assumes
     no kernel and solves no inverse problem, so agreement between STA and the deconvolved kernel is
     a primary &ldquo;is there a real kernel?&rdquo; signal. It shares the deconvolved kernel&rsquo;s
     <code>zeroIndex</code> origin so the two are comparable sample-for-sample about lag&nbsp;0.
@@ -595,8 +597,11 @@ https://kernel.tonydefazio.com/methods</div>
       with a Laplacian smoothness prior, the same well-established convention used by standard
       constrained-least-squares deconvolution (for example, MATLAB&rsquo;s
       <a href="https://www.mathworks.com/help/images/ref/deconvreg.html" target="_blank" rel="noopener"><cite>deconvreg</cite></a>).
-      The difference is that the tool exposes the regularization strength as an explicit control rather
-      than leaving it at a library default.</li>
+      The tool sets the regularization strength directly with a slider, where <code>deconvreg</code>
+      searches for it from a noise-power setting and a range. For calcium imaging, Rupprecht et al.
+      2021 (cited above; Extended Data Fig.&nbsp;1) extracted linear kernels from ground-truth
+      recordings by regularized linear deconvolution based on spike times, and tested each
+      neuron&rsquo;s kernel by its variability across the recording.</li>
     <li>Related interactive demonstrators &mdash;
       <a href="https://github.com/phiresky/convolution-demo" target="_blank" rel="noopener"><cite>phiresky/convolution-demo</cite></a>
       (client-side 1D forward convolution) and
@@ -611,7 +616,7 @@ https://kernel.tonydefazio.com/methods</div>
 
   <footer>
     <p>
-      Colonel Kernel &mdash; Methods &amp; Mathematical Reference, version 0.1.0, revised 2026-12-14. Software under the MIT
+      Colonel Kernel &mdash; Methods &amp; Mathematical Reference, version 0.1.0, revised December 19, 2026. Software under the MIT
       license. This document is a summary for citation; where it and the project&rsquo;s FOUNDATIONS / ADRs
       differ, those source documents govern.
     </p>
