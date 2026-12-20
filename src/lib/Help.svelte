@@ -80,43 +80,47 @@
     <h2>The problem, in one trace</h2>
     <PremiseFigure />
     <p class="plain">
-      After one spike, a calcium indicator brightens quickly, then fades. Most of this simulated
-      trace follows one rule: every spike adds that same shape, so a burst of five adds five of
+      After one spike, a calcium indicator brightens quickly, then fades. Most of the
+      transients in the simulated trace above follow one rule: every spike adds that same shape, so a burst of five adds five of
       them together. That rule is the assumption Colonel Kernel lets you test.
     </p>
     <p class="plain">
       <strong>Three</strong> calcium events break it. Each starts with no spikes beneath it, and
       none matches the spike-driven transients. <strong>Zoom in on one</strong>, or use the jump
       buttons. The two brief events are symmetric, where a spike-driven transient rises quickly
-      and fades slowly. The slow event has that outline but takes over four times as long to rise
-      and to fall. It is the tallest thing in the trace, and later spikes ride on its tail.
+      and fades slowly. The slow event also rises faster than it fades, but each takes over four
+      times as long as in the transient from a single spike. It is the tallest thing in the trace,
+      and later spikes ride on its tail.
     </p>
     <!-- Every number here is tested: core.test.mjs, "premise-sim: … of the variance". -->
     <p class="plain">
-      Give this trace and its spike times to a recovery method, and here it still returns a
-      believable kernel. What gives the problem away is the fit: that kernel explains about a
-      quarter of the trace's variance. Simulate the same trace without the three events, and the
-      kernel recovered from it explains more than 90%. Most of the difference is the slow event.
+      Recover a kernel from this trace and its spike times, and it looks believable. Here it is
+      even close to the true one. The mistake would be to conclude that spikes account for the
+      calcium: that kernel explains only about a quarter of the trace's variance. Without the
+      three events, the recovered kernel explains more than 90%. Most of the difference is the
+      slow event. With other spike times, the same events can distort the kernel as well.
     </p>
     <figure class="fig">
       <picture>
         <source media="(max-width: 640px)" srcset={fitPhoneSvg} />
-        <img src={fitSvg} alt="Two panels. The kernel recovered from the simulated trace lies close to the true one. The trace predicted from the spikes and that kernel follows the spike-driven transients and stays near zero under the slow event." />
+        <img src={fitSvg} alt="Two panels. The kernel recovered from the simulated trace lies close to the true one. The trace predicted from the spikes and that kernel follows the spike-driven transients and stays near zero under the slow event. Bars below show the share of variance explained: about a quarter for the trace as shown, about three quarters without the slow event, and more than 90% without all three events." />
       </picture>
       <figcaption>
-        What Tab 2's default method returns for the trace above: the kernel, and the trace it
-        predicts around the slow event. Shading marks where the event starts.
+        What Tab 2's default method (free-vector) returns for the trace above. A: the dashed
+        kernel is the one the trace was built from. B: shading marks where the slow event starts;
+        the small rise in the prediction before the second burst is noise in the part of the kernel that
+        precedes the spike. C: how much of the trace's variance the recovered kernel explains.
       </figcaption>
     </figure>
     <p class="plain">
-      A low fit does not say why; noise alone can cause one. Look at where the trace and the
-      prediction part ways. Colonel Kernel shows you both, and the judgment is yours.
+      A low fit does not say why; noise alone can cause one. Tab 2 draws the prediction over the
+      trace, so look at where they part ways.
     </p>
     <p class="plain">
       Here we know what the three events are, because we put them there. We have seen events like
-      these in a real recording (unpublished), where the cause is harder to settle: calcium that
-      no spike triggered, an unusually large, slow response to an earlier spike, a spike the
-      recording missed, or a neighboring cell.
+      these in a real recording (unpublished), where the cause is harder to settle. It could be
+      calcium that rose without a spike, an unusually large, slow response to an earlier spike, a
+      spike the recording missed, signal from a neighboring cell or neuropil, or movement.
     </p>
   </section>
 
@@ -124,24 +128,27 @@
     <h2>What it does</h2>
     <p>
       Tab 1 runs the rule forward: place spikes, choose a kernel, and add up one kernel per spike
-      to build a trace. That adding up is called convolution. Tab 2 runs it backward: take a
-      recording whose spikes you already know and <strong>recover the kernel</strong>, with four
-      checks on it: the kernel's shape, how much of the trace it explains, how stable it is, and
-      whether a simple average of the calcium around spikes agrees with it.
+      to build a trace. That adding up is called convolution. Tab 2 runs it backward: from a
+      recording whose spikes you already know, it <strong>recovers the kernel</strong>. Four
+      checks help you judge the result: the kernel's shape, how much of the trace it explains, how
+      stable it is, and whether a simple average of the calcium around spikes agrees with it.
     </p>
   </section>
 
   <section class="explainer">
-    <h2>The idea in one picture</h2>
+    <h2>Four estimates that should agree</h2>
     <p class="plain">
-      Three recovery methods and that average, the spike-triggered average (STA), each look for a
-      kernel in their own way. If one kernel links spikes to calcium, they should roughly agree.
-      If they do not, find out why. One cause is harmless: when spikes crowd together, the STA
-      blurs and has few isolated spikes left to average.
+      Colonel Kernel looks for the kernel in four ways: three recovery methods (free-vector,
+      parametric, shaped) and the spike-triggered average (STA), the average calcium around each
+      isolated spike. If one kernel links spikes to calcium, they should roughly agree. If they do
+      not, find out why. One cause is not the kernel's fault: when spikes crowd together, the STA
+      blurs and has few isolated spikes left to average. By default the STA covers 1 s on each
+      side of the spike, so it checks the rise and the peak, not the decay.
     </p>
     <p class="plain">
       Agreement is a consistency check, not proof. All four start from the same recording, so
-      they can be wrong together. Also check how much of the trace the kernel explains.
+      they can be wrong together. In the trace at the top of this page, the STA is nearly the same
+      with and without the three events; it is the fit that shows the problem.
     </p>
     <figure class="fig">
       <a href={explainerUrl} target="_blank" rel="noopener" title="Open full size in a new tab">
@@ -185,7 +192,7 @@
         <span class="c-title">Spike inference</span>
         <span class="c-body">
           Harder still: guessing the spikes from the trace alone. A demonstration of why
-          specialized tools exist for it.
+          specialized tools (CASCADE, MLspike, OASIS) exist for it.
         </span>
         <span class="c-go">Open Tab 3 →</span>
       </button>
@@ -205,10 +212,12 @@
       <li>Slide <strong>Measurement noise</strong> up and down to see what it does to the trace.</li>
       <li>Jump to <button class="inline-link" onclick={() => onNavigate?.(2)}>Tab 2</button>
         to recover the kernel from that signal.</li>
-      <li>Now break the rule: raise <strong>AP-independent calcium</strong>, the slider under the
-        tabs, and watch <strong>recording reconstruction R²</strong>, how much of the trace the
-        kernel explains, collapse. You are adding calcium that no spike caused, like the three
-        events at the top of this page.</li>
+      <li>Now break the rule: raise <strong>AP-independent calcium</strong> (AP: action
+        potential), the slider under the tabs. It swaps spike-driven calcium for calcium that no
+        spike caused, like the three events at the top of this page. Watch
+        <strong>recording reconstruction R²</strong>, how much of the trace the kernel explains. It
+        collapses, often below zero, which means the prediction does worse than a flat line at the
+        trace's mean.</li>
     </ol>
   </section>
 

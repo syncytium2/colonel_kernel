@@ -4,14 +4,15 @@
 //
 // The MODEL lives in src/lib/core/premise-sim.js and is written in JS on purpose: it is
 // built from the same rasterize/buildKernel/convolve/addAWGN primitives the app itself
-// uses, so the simulation cannot drift from the tool it illustrates. This script is only
-// a pipe — it computes nothing.
+// uses, so the simulation cannot drift from the tool it illustrates. This script
+// adds no math of its own: the recoveries in `fit` are the app's recoverRegion().
 //
 // Output is synthetic and carries no recorded data, so unlike the real-trace export it is
 // safe anywhere. Default target is darkroom/ purely because it is a build intermediate.
 
 import { writeFileSync } from 'node:fs';
 import { simulatePremise, SHADE_S } from '../../src/lib/core/premise-sim.js';
+import { apIndependentTrace } from '../../src/lib/core/ap-independent.js';
 import { recoverRegion } from '../../src/lib/core/region-recovery.js';
 import { buildKernel } from '../../src/lib/core/kernels.js';
 import { makeGrid } from '../../src/lib/core/timebase.js';
@@ -38,6 +39,10 @@ const fit = {
   trueKernel: lag.map((_, i) => round(trueK.samples[i - fv.kernel.zeroIndex + trueK.zeroIndex] ?? 0, 6)),
   recon: fv.reconTrace.map((v) => round(v, 5)),
   r2: fv.r2,
+  r2NoSlow: (() => {
+    const slow = apIndependentTrace(grid, s.independentEvents.filter((e) => e.shape === 'slow'));
+    return recover(s.calcium.map((v, i) => v - slow[i])).r2;
+  })(),
   r2Clean: recover(s.calcium.map((v, i) => v - s.apIndependent[i])).r2,
 };
 

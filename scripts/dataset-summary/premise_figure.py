@@ -140,8 +140,6 @@ def main():
             f"— {z0:.0f}–{z1:.0f} s",
         )
         ax.axvspan(e["atS"] + shade[0], e["atS"] + shade[1], color=MARK_COLOR, alpha=0.16, zorder=0)
-        if col > 0:
-            ax.set_ylabel("")
 
     fig.subplots_adjust(left=0.065, right=0.985, top=0.935, bottom=0.08)
     fig.savefig(args.out, metadata={

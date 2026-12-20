@@ -1399,7 +1399,7 @@ L 1046.999333 192.889747
 L 1047.299666 188.675568 
 L 1047.6 193.469371 
 L 1047.6 193.469371 
-" clip-path="url(#p7bb3e75f2a)" style="fill: none; stroke: #1177aa; stroke-width: 1.3; stroke-linecap: square"/>
+" clip-path="url(#p7bb3e75f2a)" style="fill: none; stroke: #2a9d8f; stroke-width: 1.3; stroke-linecap: square"/>
    </g>
    <g id="text_3">
     <!-- calcium signal (measured) -->
@@ -3908,7 +3908,7 @@ z
     </g>
    </g>
    <g id="text_31">
-    <!-- ⚠  penalties can bias the shape -->
+    <!-- ⚠  penalties can bias it -->
     <g style="fill: #aa2222" transform="translate(37.8 674.702153) scale(0.133 -0.133)">
      <use xlink:href="#DejaVuSans-f76"/>
      <use xlink:href="#DejaVuSans-3" transform="translate(89.65625 0)"/>
@@ -3932,15 +3932,8 @@ z
      <use xlink:href="#DejaVuSans-44" transform="translate(945.75 0)"/>
      <use xlink:href="#DejaVuSans-56" transform="translate(1007.03125 0)"/>
      <use xlink:href="#DejaVuSans-3" transform="translate(1059.125 0)"/>
-     <use xlink:href="#DejaVuSans-57" transform="translate(1090.90625 0)"/>
-     <use xlink:href="#DejaVuSans-4b" transform="translate(1130.109375 0)"/>
-     <use xlink:href="#DejaVuSans-48" transform="translate(1193.484375 0)"/>
-     <use xlink:href="#DejaVuSans-3" transform="translate(1255.015625 0)"/>
-     <use xlink:href="#DejaVuSans-56" transform="translate(1286.796875 0)"/>
-     <use xlink:href="#DejaVuSans-4b" transform="translate(1338.890625 0)"/>
-     <use xlink:href="#DejaVuSans-44" transform="translate(1402.265625 0)"/>
-     <use xlink:href="#DejaVuSans-53" transform="translate(1463.546875 0)"/>
-     <use xlink:href="#DejaVuSans-48" transform="translate(1527.03125 0)"/>
+     <use xlink:href="#DejaVuSans-4c" transform="translate(1090.90625 0)"/>
+     <use xlink:href="#DejaVuSans-57" transform="translate(1118.6875 0)"/>
     </g>
    </g>
   </g>

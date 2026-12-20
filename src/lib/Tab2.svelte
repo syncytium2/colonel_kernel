@@ -63,7 +63,7 @@
     handoff = null,
     // AP-independent calcium (FOUNDATIONS §3, modeled on _80 ROI 1): 0 = the loaded trace as
     // it is, every event assumed kernel-explained; 1 = a trace whose calcium the spike train
-    // cannot account for at all. GLOBAL and set from the strip above the tabs (ADR-0050) —
+    // cannot account for at all. GLOBAL and set from the strip under the tabs (ADR-0050) —
     // this tab applies it to whatever is loaded, so the cost of a known violation is measured
     // on THIS recording's §3 checks rather than argued in the abstract. The Tab 1 handoff
     // arrives UNCONTAMINATED for that reason: the events are placed here, once.
@@ -1201,7 +1201,7 @@
                 <input type="range" min="0" max="10" step="0.5" bind:value={noiseLevel} />
                 <output>{noiseLevel.toFixed(1)}×</output>
               </label>
-              <!-- The AP-independent dial is NOT here: it is in the strip above the tabs,
+              <!-- The AP-independent dial is NOT here: it is in the strip under the tabs,
                    the same place on every tab (ADR-0050). It used to sit in this fold, which
                    is the one place a control that must always be at hand cannot be. What
                    remains is the statement of what it did to THIS recording. -->
@@ -1362,7 +1362,7 @@
                  where the control is: a contaminated recovery must never be mistakable for
                  a measurement of the loaded file. -->
             {#if apIndepMix > 0}
-              <span class="contam" title="Synthetic AP-independent calcium is mixed into this trace — the recovery below is not a measurement of the loaded file. Clear it with the dial above the tabs.">
+              <span class="contam" title="Synthetic AP-independent calcium is mixed into this trace — the recovery below is not a measurement of the loaded file. Clear it with the dial under the tabs.">
                 ⚠ AP-independent mix {apIndepMix.toFixed(2)} — synthetic
               </span>
             {/if}

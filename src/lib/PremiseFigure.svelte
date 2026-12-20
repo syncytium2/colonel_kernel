@@ -51,7 +51,7 @@
       if (v > hi) hi = v;
     }
     const pad = (hi - lo) * 0.06;
-    return [lo - pad, hi + pad];
+    return [lo - pad, hi + 2 * pad]; // headroom for the band labels
   })();
 
   let zoom = $state.raw(null); // [min,max], or null = full view
@@ -70,6 +70,9 @@
     x1: e.atS + SHADE_S[1],
     color: SHADE,
   }));
+  // Named on the plot: a shaded bar over a calcium trace usually means a stimulus, and these mean
+  // the opposite. Only the trace band carries the label; the raster below is visibly empty.
+  const labeled = regions.map((r) => ({ ...r, label: 'no spikes', labelCenter: true }));
 
   // Equal right-edge padding on both bands. uPlot only reserves right-edge space when an
   // x-axis is shown, and only the lower band shows one — without this the plot areas shear
@@ -111,7 +114,7 @@
       yAxisSize={54}
       padRight={PAD_R}
       yLabel="dF/F₀"
-      {regions}
+      regions={labeled}
       syncKey="premise-x"
       cursorPoints={true}
       zoomable
@@ -175,7 +178,8 @@
       <strong>Simulated</strong>, not a recording. <span class="key" aria-hidden="true"></span>
       Shading marks where three calcium events start with no spikes (action potentials) beneath
       them; every other transient comes from a burst of one to five spikes. A method that assumes
-      every event came from a spike can still return a believable kernel from this trace.
+      every event came from a spike can still return a believable kernel (the calcium one spike adds)
+      from this trace.
       <a href={premisePng} target="_blank" rel="noopener">Open a still version ↗</a>
     </span>
     <span class="state">

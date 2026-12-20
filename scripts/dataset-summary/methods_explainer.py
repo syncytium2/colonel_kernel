@@ -18,6 +18,7 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import FancyBboxPatch
 
 plt.rcParams["svg.hashsalt"] = "colonel-kernel"  # stable element ids
+C_TRACE = "#2a9d8f"  # the app's trace color, not a method's
 C_DEC, C_PAR, C_CON, C_STA = "#1177aa", "#4f7f16", "#b84c00", "#666666"
 C_TRUE = "#111111"
 TITLE = "Four ways to look for the calcium kernel"
@@ -52,7 +53,7 @@ CARDS = [
     (C_PAR, "Parametric", ["Assume the shape (fast", "rise, slow decay); fit", "just a few numbers."],
      "clean, few knobs", "wrong if the shape differs", [(y_par, 2.8, 1)]),
     (C_CON, "Shaped", ["Undo the mixing, but keep", "it smooth, with a flat", "baseline before the spike."],
-     "flexible and clean", "penalties can bias the shape", [(y_con, 2.6, 1)]),
+     "flexible and clean", "penalties can bias it", [(y_con, 2.6, 1)]),
     (C_STA, "Spike-triggered average (STA)", ["Average the calcium around", "each isolated spike (pale", "lines: single spikes)."],
      "simple, no shape assumed", "blurs when spikes crowd", [(s, 0.6, 0.3) for s in snips] + [(blur, 2.8, 1)]),
 ]
@@ -95,7 +96,7 @@ def landscape():
     ax = [fig.add_subplot(top[i]) for i in range(3)]
     ax[0].eventplot([spk], colors="#333", lineoffsets=0.5, linelengths=0.85, linewidths=2)
     ax[1].plot(lag, k_true, color="#333", lw=3), ax[1].set_xlim(-2, 5)
-    ax[2].plot(t_ca, ca, color=C_DEC, lw=1.3)
+    ax[2].plot(t_ca, ca, color=C_TRACE, lw=1.3)
     for a, (t, c) in zip(ax, [("action potentials (measured)", "#000"), ("the kernel: unknown", "#b00"), ("calcium signal (measured)", "#000")]):
         a.axis("off"), a.set_title(t, fontsize=15, weight="bold", color=c)
     ax[0].set_xlim(0, 9), ax[2].set_xlim(0, 9)
@@ -119,7 +120,7 @@ def phone():
     ax = [fig.add_subplot(top[i]) for i in range(3)]
     ax[0].eventplot([spk], colors="#333", lineoffsets=0.5, linelengths=0.85, linewidths=2), ax[0].set_xlim(0, 9)
     ax[1].plot(lag, k_true, color="#333", lw=2.5), ax[1].set_xlim(-2, 7)
-    ax[2].plot(t_ca, ca, color=C_DEC, lw=1.2), ax[2].set_xlim(0, 9)
+    ax[2].plot(t_ca, ca, color=C_TRACE, lw=1.2), ax[2].set_xlim(0, 9)
     for a, (t, c) in zip(ax, [("action potentials\n(measured)", "#000"), ("convolved (⊛) with\nthe unknown kernel", "#b00"), ("= calcium signal\n(measured)", "#000")]):
         a.axis("off")
         a.text(-0.06, 0.5, t, transform=a.transAxes, ha="right", va="center", fontsize=11.5, weight="bold", color=c)

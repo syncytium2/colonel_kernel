@@ -110,7 +110,7 @@
       </p>
     </div>
 
-    <!-- The dial itself is in the strip above the tabs, the same place on every tab. What
+    <!-- The dial itself is in the strip under the tabs, the same place on every tab. What
          belongs HERE is its consequence, which is starkest on this tab: naive inversion has
          no way to say "no spike caused this", so it answers a hump with spikes that were
          never fired, and nothing in its output marks which ones. -->
@@ -126,7 +126,7 @@
     <div class="note subtle">
       Trace + kernel come from <strong>Tab 1</strong>. Change the spikes, kernel,
       or noise there, then return here to see how recovery copes. The
-      <em>AP-independent calcium</em> dial above the tabs works on this trace from
+      <em>AP-independent calcium</em> dial under the tabs works on this trace from
       any tab — one signal, one dial.
     </div>
   {/snippet}

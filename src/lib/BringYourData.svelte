@@ -58,10 +58,10 @@
 <section class="byod" id="bring-your-own">
   <h2>Bring your own recording</h2>
   <p class="plain">
-    Colonel Kernel needs two things from you: a <strong>calcium trace</strong> and the
-    <strong>spike times you already know</strong> — from paired ephys, or another
-    source independent of the calcium trace. Tab 2 does not find the spikes for you; knowing
-    them is what makes measuring the kernel possible. Your recording is never uploaded.
+    You need two things: a <strong>calcium trace</strong> and the <strong>spike times you already
+    know</strong>, from paired electrophysiology or another source independent of the calcium
+    trace. Tab 2 does not find the spikes for you; knowing them is what makes measuring the kernel
+    possible. Your recording is never uploaded.
   </p>
 
   <div class="cta-row">
@@ -85,7 +85,8 @@
     also marks {TEMPLATE_FACTS.regions.length} time regions, baseline and high K⁺).
     <strong>Download it and drop it straight into
     <button class="inline-link" onclick={() => onNavigate?.(2)}>Tab 2</button></strong>:
-    a kernel comes out. Once that works, paste your own columns over the example rows.
+    a kernel comes out for each time region. With the workbook, double-click a shaded region to see
+    its fit and checks. Once that works, paste your own columns over the example rows.
   </p>
 
   <details class="spec">
@@ -129,7 +130,7 @@
       </tbody>
     </table>
 
-    <h3>Three rules that will bite you</h3>
+    <h3>Three things to check</h3>
     <ul>
       <li>
         <strong>Numbers must be numbers.</strong> Anything the spreadsheet can't hand over
@@ -154,8 +155,8 @@
     <h3>The CSV alternative</h3>
     <p class="plain">
       One file with a <code>time</code> column, a <code>spikes</code> column, and one or
-      more ROI columns. The spike column is shorter than the others — leave the cells
-      below the last spike blank rather than padding them. A CSV carries no region table,
+      more ROI columns. The spike column can be shorter than the others; leave the cells
+      below the last spike blank. A CSV carries no region table,
       so it is always analyzed as a single region; that is the reason to prefer the
       workbook if you have one.
     </p>

@@ -339,9 +339,11 @@
       <button class="labbtn" class:active={tab === REVIEW_TAB} onclick={() => (tab = REVIEW_TAB)} title="Lab only, dev server only: review jsMLspike's inferred events, blind">LAB · jsMLspike review</button>
     {/if}
     <!-- Shared plot-width preference — both tabs obey it (2026-07-03 layout unification). -->
+    {#if tab !== 0}
     <button class="widthbtn" onclick={() => (wide = !wide)} title="Toggle plot width">
       {wide ? '▥ Fit width' : '▤ Full width'}
     </button>
+    {/if}
     {#if onLabPage}
       <button class="navfoldbtn" onclick={() => (navFolded = true)} title="Fold the tabs away">▴ hide tabs</button>
     {/if}

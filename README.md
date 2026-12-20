@@ -31,11 +31,12 @@ together. That rule is the assumption this tool lets you test.
 **Three** of the calcium events here break it: each starts with *no action potentials beneath
 it*. The lower panels enlarge two of them, on the **same dF/F₀ scale**. The brief one is
 symmetric, where a spike-driven transient rises quickly and fades slowly. The slow one is the
-tallest thing in the trace and takes over four times as long to rise and to fall.
+tallest thing in the trace and takes over four times as long to rise and to fall as the
+transient from a single spike.
 
-Give this trace to a recovery method and it still returns a believable kernel, but that kernel
-explains about a quarter of the trace's variance, against more than 90% when the same trace is
-simulated without the three events. Colonel Kernel reports the kernel **and** the evidence for
+Recover a kernel from this trace and it looks believable; here it is even close to the true one.
+But it explains only about a quarter of the trace's variance, against more than 90% without the
+three events. Colonel Kernel reports the kernel **and** the evidence for
 it, so you can judge whether one shape fits. (See [FOUNDATIONS](FOUNDATIONS.md) §3–4.)
 
 <sub>**Simulated**, not a recording — [`src/lib/core/premise-sim.js`](src/lib/core/premise-sim.js),
