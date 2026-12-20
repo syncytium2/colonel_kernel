@@ -705,6 +705,15 @@
     font-family: var(--mono) !important;
     font-size: 13px !important;
   }
+  /* Where the tabs can overflow, a fade at the right edge says the row scrolls; the padding
+     clears it at the end. */
+  @media (max-width: 900px) {
+    .tabs {
+      padding-right: 28px;
+      -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent);
+      mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent);
+    }
+  }
   /* Phone: the same single row, tightened. The back link shrinks to its arrow (the label is
      kept for screen readers by aria-label), the title to 15px, and the tabs scroll sideways
      in what is left. The width toggle goes: there is no width to choose on a phone. */
@@ -717,13 +726,7 @@
     .home { font-size: 18px; line-height: 1; }
     .home-text { display: none; }
     .apptitle { font-size: 15px; }
-    /* The fade at the right edge says the row scrolls; the padding clears it at the end. */
-    .tabs {
-      gap: 5px;
-      padding-right: 28px;
-      -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent);
-      mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent);
-    }
+    .tabs { gap: 5px; }
     .tabs button {
       font-size: 13px;
       padding: 5px 10px;

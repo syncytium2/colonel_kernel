@@ -11,7 +11,10 @@
 // safe anywhere. Default target is darkroom/ purely because it is a build intermediate.
 
 import { writeFileSync } from 'node:fs';
-import { simulatePremise } from '../../src/lib/core/premise-sim.js';
+import { simulatePremise, SHADE_S } from '../../src/lib/core/premise-sim.js';
+import { recoverRegion } from '../../src/lib/core/region-recovery.js';
+import { buildKernel } from '../../src/lib/core/kernels.js';
+import { makeGrid } from '../../src/lib/core/timebase.js';
 
 const out = process.argv[2] || 'darkroom/premise_sim.json';
 const s = simulatePremise();
@@ -19,6 +22,23 @@ const s = simulatePremise();
 const round = (v, dp) => {
   const f = 10 ** dp;
   return Math.round(v * f) / f;
+};
+
+// What Tab 2's default method (free-vector, its default settings) returns on this trace, for
+// premise_fit_figure.py. The recovery is the app's own.
+const grid = makeGrid({ sampleRate: s.params.rateHz, duration: s.params.durationS });
+const recover = (samples) =>
+  recoverRegion({ name: 'premise', grid, rois: [{ samples }], spikeTimes: s.spikes }, { stability: false }).fv;
+const fv = recover(s.calcium);
+const trueK = buildKernel('calcium', { tauRise: s.params.tauRise, tauDecay: s.params.tauDecay }, s.dt, s.params.apAmp);
+const lag = Array.from(fv.kernel.times, (v) => round(v, 3));
+const fit = {
+  lag,
+  kernel: Array.from(fv.kernel.samples, (v) => round(v, 6)),
+  trueKernel: lag.map((_, i) => round(trueK.samples[i - fv.kernel.zeroIndex + trueK.zeroIndex] ?? 0, 6)),
+  recon: fv.reconTrace.map((v) => round(v, 5)),
+  r2: fv.r2,
+  r2Clean: recover(s.calcium.map((v, i) => v - s.apIndependent[i])).r2,
 };
 
 writeFileSync(
@@ -35,6 +55,8 @@ writeFileSync(
     spikes: s.spikes,
     clusters: s.clusters,
     independentEvents: s.independentEvents,
+    shadeS: SHADE_S,
+    fit,
     params: {
       tauRise: s.params.tauRise,
       tauDecay: s.params.tauDecay,

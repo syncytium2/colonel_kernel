@@ -60,9 +60,8 @@
   <p class="plain">
     Colonel Kernel needs two things from you: a <strong>calcium trace</strong> and the
     <strong>spike times you already know</strong> — from paired ephys, or another
-    source independent of the calcium trace. It does not find the spikes for you; knowing them
-    is what makes measuring the kernel possible. Your recording is never uploaded: the file is
-    read, and the template is built, inside your browser.
+    source independent of the calcium trace. Tab 2 does not find the spikes for you; knowing
+    them is what makes measuring the kernel possible. Your recording is never uploaded.
   </p>
 
   <div class="cta-row">
@@ -81,13 +80,12 @@
   {/if}
 
   <p class="plain tip">
-    The template is a small working recording
+    The template is a small simulated recording
     ({TEMPLATE_FACTS.frames.toLocaleString('en-US')} frames at {TEMPLATE_FACTS.rateHz} Hz, {TEMPLATE_FACTS.rois} ROIs; the workbook
     also marks {TEMPLATE_FACTS.regions.length} time regions, baseline and high K⁺).
     <strong>Download it and drop it straight into
     <button class="inline-link" onclick={() => onNavigate?.(2)}>Tab 2</button></strong>:
-    a kernel comes out. Once you have seen the loop work, paste your own columns over the
-    example rows.
+    a kernel comes out. Once that works, paste your own columns over the example rows.
   </p>
 
   <details class="spec">
@@ -107,7 +105,7 @@
             A <code>time</code> column in seconds, then one column per ROI, one row per
             frame. <code>time</code> starts at 0 and strictly increases. Don't store the
             frame interval — it is derived from <code>time</code>. The first ROI column is
-            taken as the targeted cell.
+            taken as the targeted cell, the one whose spikes you recorded.
           </td>
         </tr>
         <tr>
@@ -115,8 +113,8 @@
           <td class="req">required</td>
           <td>
             One column, header exactly <code>spikes</code>, holding action-potential times
-            in seconds on the same clock as <code>trace.time</code>. Any length —
-            it does not have to match the frame count, and must never be padded to.
+            in seconds on the same clock as <code>trace.time</code>. It can be
+            shorter than the trace; leave the rest blank rather than padding it.
           </td>
         </tr>
         <tr>
@@ -147,8 +145,9 @@
         <code>baseline</code> analyzes the <strong>last 20 minutes</strong> of the period;
         one containing <code>high K</code> or <code>hiK</code> uses the whole period.
         <em>Any other name</em> is treated as a drug wash-in — the first 2 minutes are
-        dropped, then up to 20 minutes analyzed. Regions under 12 minutes are flagged but
-        still analyzed, and all three numbers are adjustable in Tab 2.
+        dropped, then up to 20 minutes analyzed. Baseline and wash-in
+        windows under 12 minutes are flagged but still analyzed; a wash-in region of 2 minutes or
+        less cannot be. The 2, 12 and 20 minute settings are adjustable in Tab 2.
       </li>
     </ul>
 

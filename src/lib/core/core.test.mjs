@@ -957,6 +957,13 @@ ok('spikeSufficiency: at/above floor → sufficient', spikeSufficiency(25, 0.2, 
       [dirty.fv.r2, dirty.pm.r2].every((r) => r > 0.2 && r < 0.3), r2s);
     ok('premise-sim: without them, it explains more than 90%',
       [clean.fv.r2, clean.pm.r2].every((r) => r > 0.9), r2s);
+    // "Most of the difference is the slow event": take out that one alone.
+    const g = sim.independentEvents.filter((e) => e.shape === 'slow');
+    const slowOnly = apIndependentTrace(grid, g);
+    const noSlow = run(sim.calcium.map((v, i) => v - slowOnly[i]));
+    ok('premise-sim: the slow event alone accounts for most of the lost variance',
+      ['fv', 'pm'].every((m) => noSlow[m].r2 - dirty[m].r2 > 0.6 * (clean[m].r2 - dirty[m].r2)),
+      `without the slow one: fv ${noSlow.fv.r2.toFixed(3)}, pm ${noSlow.pm.r2.toFixed(3)}`);
     ok('premise-sim: the kernel itself still peaks near the true time and height',
       [dirty.fv, dirty.pm].every((m) => Math.abs(m.peakLagS - 0.6) <= 0.25 && Math.abs(m.peakAmp / SIM.apAmp - 1) < 0.2),
       `fv ${dirty.fv.peakLagS}/${dirty.fv.peakAmp}, pm ${dirty.pm.peakLagS}/${dirty.pm.peakAmp}`);

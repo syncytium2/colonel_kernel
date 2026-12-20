@@ -34,12 +34,10 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
-TRACE_COLOR = "#1f77b4"
-TICK_COLOR = "red"
+# The live figure's light-scheme colors (app.css).
+TRACE_COLOR = "#2a9d8f"
+TICK_COLOR = "#08060d"
 MARK_COLOR = "#f0a800"
-# Onset only, as the live figure shades it (PremiseFigure.svelte SHADE_S): shading the slow
-# event's tail covered a later burst, the opposite of what the caption says.
-SHADE_S = (-3, 9)
 
 
 def load(path):
@@ -55,7 +53,7 @@ def draw(ax, t, y, spikes, base, band_h, xlim, ylim, title):
     ax.set_xlim(*xlim)
     ax.set_ylim(*ylim)
     ax.set_xlabel("time (s)")
-    ax.set_ylabel("dF/F0")
+    ax.set_ylabel("dF/F₀")
     ax.set_title(title, fontsize=11)
 
 
@@ -83,6 +81,7 @@ def main():
     y = d["calcium"]
     spikes = d["spikes"]
     events = d["independentEvents"]
+    shade = d["shadeS"]  # onset only, from premise-sim.js, as the live figure draws it
 
     lo, hi = min(y), max(y)
     span = hi - lo
@@ -112,12 +111,12 @@ def main():
         band_h,
         (t[0], t[-1]),
         ylim,
-        f"Simulated recording — {len(spikes)} action potentials in "
-        f"{len(d['clusters'])} bursts of 1–5 (red ticks), plus "
+        f"Simulated trace: {len(spikes)} action potentials in "
+        f"{len(d['clusters'])} bursts of 1–5 (ticks), plus "
         f"{len(events)} calcium events that start with none (onsets shaded)",
     )
     for e in events:
-        ax_top.axvspan(e["atS"] + SHADE_S[0], e["atS"] + SHADE_S[1], color=MARK_COLOR, alpha=0.16, zorder=0)
+        ax_top.axvspan(e["atS"] + shade[0], e["atS"] + shade[1], color=MARK_COLOR, alpha=0.16, zorder=0)
 
     label = {
         "narrow": "brief, symmetric",
@@ -140,12 +139,14 @@ def main():
             f"spike-free event, {label.get(e.get('shape'), e.get('shape'))} "
             f"— {z0:.0f}–{z1:.0f} s",
         )
-        ax.axvspan(e["atS"] + SHADE_S[0], e["atS"] + SHADE_S[1], color=MARK_COLOR, alpha=0.16, zorder=0)
+        ax.axvspan(e["atS"] + shade[0], e["atS"] + shade[1], color=MARK_COLOR, alpha=0.16, zorder=0)
         if col > 0:
             ax.set_ylabel("")
 
     fig.subplots_adjust(left=0.065, right=0.985, top=0.935, bottom=0.08)
-    fig.savefig(args.out)
+    fig.savefig(args.out, metadata={
+        "Title": "Simulated calcium trace with three spike-free events (Colonel Kernel)",
+        "Author": "Colonel Kernel, kernel.tonydefazio.com"})
     plt.close(fig)
 
     print(

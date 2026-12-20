@@ -18,7 +18,7 @@
 
   import Plot from './Plot.svelte';
   import { clampView } from './core/zoom.js';
-  import { simulatePremise } from './core/premise-sim.js';
+  import { simulatePremise, SHADE_S } from './core/premise-sim.js';
   import premisePng from './assets/premise_sim.png?url';
 
   // Synchronous on purpose. The generator costs ~1 ms and its core dependencies
@@ -66,8 +66,8 @@
   // marks where it STARTS, which is where "no spike caused this" is actually shown.
   const SHADE = 'var(--shade-event)'; // app.css; resolved per draw, so it follows the scheme
   const regions = sim.independentEvents.map((e) => ({
-    x0: e.atS - 3,
-    x1: e.atS + 9,
+    x0: e.atS + SHADE_S[0],
+    x1: e.atS + SHADE_S[1],
     color: SHADE,
   }));
 
@@ -162,21 +162,21 @@
        the accessible equivalent; sighted readers have the caption, the prose and the link. -->
   <p class="alt">
     A simulated recording: {sim.spikes.length} action potentials in {sim.clusters.length}
-    bursts of one to {sim.params.maxApsPerCluster}, shown as ticks in a band beneath the calcium
+    bursts of one to five, shown as ticks in a band beneath the calcium
     trace. Each burst produces a transient roughly proportional to the number of spikes in it.
     {sim.independentEvents.length} more calcium events start with no action potentials beneath
     them. In time order: a brief, symmetric one; a slow one, the tallest in the trace, which
-    decays for most of a minute while a later burst arrives on its tail; and a second brief one.
-    None of them matches the shape of the spike-driven transients.
+    decays for most of a minute while later spikes arrive on its tail; and a second brief one.
+    None of them matches the shape and time course of the spike-driven transients.
   </p>
 
   <figcaption>
     <span class="cap-text">
       <strong>Simulated</strong>, not a recording. <span class="key" aria-hidden="true"></span>
-      Shading marks where three calcium events start with no action potentials beneath them;
-      every other transient comes from a burst of spikes. Zoom in to count the spikes in a burst.
-      The dF/F₀ axis stays fixed as you zoom.
-      <a href={premisePng} target="_blank" rel="noopener">Open as an image ↗</a>
+      Shading marks where three calcium events start with no spikes (action potentials) beneath
+      them; every other transient comes from a burst of one to five spikes. A method that assumes
+      every event came from a spike can still return a believable kernel from this trace.
+      <a href={premisePng} target="_blank" rel="noopener">Open a still version ↗</a>
     </span>
     <span class="state">
       {#if zoom}
