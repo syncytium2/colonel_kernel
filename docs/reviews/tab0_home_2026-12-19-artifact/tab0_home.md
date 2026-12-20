@@ -1,6 +1,6 @@
 # Tab 0 "Start here" — rendered page, as repaired
 
-Rendered from the built bundle of commit 6d07e22 (not deployed), served by
+Rendered from the built bundle of commit 11db8a9 (not deployed), served by
 `vite preview`, in Chrome. Text is the page's `innerText` in **visual** order: the header row, then
 the premise figure (which CSS orders first), then the rest of the page in DOM order. The figure card's last paragraph ("A simulated recording: …") is visually hidden and read only by screen readers. The figure's
 plots are canvas and carry no text; see the screenshots.
@@ -73,7 +73,7 @@ Three calcium events break it. Each starts with no spikes beneath it, and none m
 
 Recover a kernel from this trace and its spike times, and it looks believable. Here it is even close to the true one. The mistake would be to conclude that spikes account for the calcium: that kernel explains only about a quarter of the trace's variance. Without the three events, the recovered kernel explains more than 90%. Most of the difference is the slow event. With other spike times, the same events can distort the kernel as well.
 
-What Tab 2's default method (free-vector) returns for the trace above. A: the dashed kernel is the one the trace was built from. B: shading marks where the slow event starts; the small rise in the prediction before the second burst is noise in the part of the kernel that precedes the spike. C: how much of the trace's variance the recovered kernel explains.
+What Tab 2's default method (free-vector) returns for the trace above. A: the dashed kernel is the one the trace was built from. B: shading marks where the slow event starts; the small rise in the prediction before the second burst is calcium from the spike-free events that leaked into the part of the kernel before the spike. C: how much of the trace's variance the recovered kernel explains.
 
 A low fit does not say why; noise alone can cause one. Tab 2 draws the prediction over the trace, so look at where they part ways.
 
@@ -85,7 +85,7 @@ Tab 1 runs the rule forward: place spikes, choose a kernel, and add up one kerne
 
 Four estimates that should agree
 
-Colonel Kernel looks for the kernel in four ways: three recovery methods (free-vector, parametric, shaped) and the spike-triggered average (STA), the average calcium around each isolated spike. If one kernel links spikes to calcium, they should roughly agree. If they do not, find out why. One cause is not the kernel's fault: when spikes crowd together, the STA blurs and has few isolated spikes left to average. By default the STA covers 1 s on each side of the spike, so it checks the rise and the peak, not the decay.
+Colonel Kernel looks for the kernel in four ways: three recovery methods (free-vector, parametric, shaped) and the spike-triggered average (STA), the average calcium around each isolated spike. If one kernel links spikes to calcium, they should roughly agree. If they do not, find out why. One cause is not the kernel's fault: when spikes crowd together, the STA blurs and has few isolated spikes left to average. By default the STA covers 1 s on each side of the spike, so with a slow indicator, as in the trace above, it checks the rise and the peak but little of the decay.
 
 Agreement is a consistency check, not proof. All four start from the same recording, so they can be wrong together. In the trace at the top of this page, the STA is nearly the same with and without the three events; it is the fit that shows the problem.
 
