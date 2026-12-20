@@ -186,3 +186,26 @@ export function spikeTriggeredAverage(
     empty: false,
   };
 }
+
+/**
+ * Place an STA on a kernel's lag grid (shared dt; kernel lag 0 at index `ws`), null outside it.
+ *
+ * The STA's half-window is read from the STA itself (it is symmetric, 2·w + 1 samples) and never
+ * passed in. Tab 2 once passed the slider's window for an STA computed at the core's default one,
+ * which drew every region's STA 1 s late (2026-12-19).
+ *
+ * @param {{samples: ArrayLike<number>, empty?: boolean}} sta
+ * @param {number} kernelLen
+ * @param {number} ws index of lag 0 on the kernel grid
+ * @returns {(number|null)[]}
+ */
+export function staOntoKernel(sta, kernelLen, ws) {
+  const out = new Array(kernelLen).fill(null);
+  if (sta.empty) return out;
+  const staWs = (sta.samples.length - 1) / 2;
+  for (let k = 0; k < sta.samples.length; k++) {
+    const idx = ws - staWs + k;
+    if (idx >= 0 && idx < out.length) out[idx] = sta.samples[k];
+  }
+  return out;
+}

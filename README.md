@@ -22,24 +22,22 @@ nothing uploaded.
 
 ## Why this tool exists
 
-![Three panels of a simulated recording. Top: 139 action potentials in 46 bursts of one to five, shown as red ticks beneath a blue calcium trace, with three calcium events shaded. Bottom left: one shaded event enlarged, a tall brief symmetric transient with no action potentials beneath it, next to an ordinary burst. Bottom right: another, rising more slowly and decaying for most of a minute, with a later burst riding on its tail.](docs/img/premise_sim.png)
+![Three panels of a simulated recording. Top: 139 action potentials in 46 bursts of one to five, shown as ticks beneath a calcium trace, with the onsets of three calcium events shaded. Bottom left: one shaded event enlarged, a brief symmetric transient with no action potentials beneath it, next to an ordinary burst. Bottom right: another, rising more slowly and decaying for most of a minute, with later spikes riding on its tail.](docs/img/premise_sim.png)
 
-The red ticks are action potentials, arriving in bursts of one to five; the blue trace is
-the calcium signal. Every burst stamps down the same shape once per spike, so a five-spike
-burst produces a transient about five times a single spike's. That is the assumption this
-tool exists to test, and mostly it holds.
+The ticks are action potentials, arriving in bursts of one to five; the line above them is the
+calcium signal. Every spike adds the same calcium shape, so a burst of five adds five of them
+together. That rule is the assumption this tool lets you test.
 
-But **three** of the calcium events here have *no action potentials underneath them at
-all*, and the tallest is larger than anything the spikes produced. The lower panels enlarge
-two of them, on the **same dF/F₀ scale**. One is tall, brief and symmetric; the other rises
-slowly and takes most of a minute to fall, with a later burst riding on its decaying tail.
-Neither looks like the spike-driven transients beside them — which is the tell.
+**Three** of the calcium events here break it: each starts with *no action potentials beneath
+it*. The lower panels enlarge two of them, on the **same dF/F₀ scale**. The brief one is
+symmetric, where a spike-driven transient rises quickly and fades slowly. The slow one is the
+tallest thing in the trace and takes over four times as long to rise and to fall as the
+transient from a single spike.
 
-Real recordings do this. Hand that trace to a tool that assumes every calcium event came
-from a spike and it will happily return a kernel — one distorted by events the spikes never
-caused. Colonel Kernel exists to **measure** the relationship instead: to recover the shape
-that links spikes to calcium, or to show that no single shape does. (See
-[FOUNDATIONS](FOUNDATIONS.md) §3–4.)
+Recover a kernel from this trace and it looks believable; here it is even close to the true one.
+But it explains only about a quarter of the trace's variance, against more than 90% without the
+three events. Colonel Kernel reports the kernel **and** the evidence for
+it, so you can judge whether one shape fits. (See [FOUNDATIONS](FOUNDATIONS.md) §3–4.)
 
 <sub>**Simulated**, not a recording — [`src/lib/core/premise-sim.js`](src/lib/core/premise-sim.js),
 built from the app's own convolution primitives and matched to a real recording's kernel and
@@ -68,7 +66,7 @@ standalone [Methods & Mathematical Reference](https://kernel.tonydefazio.com/met
 ## Using your own recording
 
 You bring two things: a **calcium trace** and the **spike times you already know** (paired
-ephys, or any source you trust). Knowing the spikes is what makes the recovered kernel an
+ephys, or another source independent of the calcium trace). Knowing the spikes is what makes the recovered kernel an
 estimate you can check, rather than one inference stacked on another — and the tool reports
 how far to trust it.
 
@@ -110,9 +108,9 @@ read as an ROI. CSVs carry no region table, so they are always analyzed as a sin
 — which is the reason to prefer the workbook if you have one.
 
 Everything is held in memory, so recording size is bounded by your machine rather than an
-upload limit — but a very large workbook will keep the tab busy while it parses. Desktop
-Chrome, Firefox and Safari; the plots need a mouse, so phones and tablets are not currently
-usable.
+upload limit — but a very large workbook will keep the tab busy while it parses. Current
+Chrome, Firefox and Safari. On a phone, pinch to zoom a plot and double-tap to reset it; editing
+spikes and kernels is easier with a mouse.
 
 The reasoning behind this contract is in
 [ADR-0019](docs/adr/0019-tab2-input-contract-workbook-per-recording.md) and
@@ -120,7 +118,8 @@ The reasoning behind this contract is in
 
 ## Your recordings stay in your browser
 
-The app has no backend and makes no network requests once the page has loaded. Your file is
+The app has no backend and makes no third-party network requests; the only ones it makes are for
+its own files. Your file is
 read, analyzed and plotted in the browser, and is never sent anywhere by this tool.
 
 - **No backend.** Every computation — convolution, FFT, deconvolution — runs locally.
@@ -160,7 +159,7 @@ npm run preview    # serve the built bundle
 `npm install` fetches SheetJS from `cdn.sheetjs.com` rather than the npm registry
 ([ADR-0036](docs/adr/0036-sheetjs-install-from-maintained-tarball.md) explains why), so
 behind a registry mirror or proxy that URL has to be reachable. It is a build-time fetch
-only — the shipped app still makes no network requests.
+only — the shipped app still makes no third-party requests.
 
 Tests and checks:
 

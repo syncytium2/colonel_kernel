@@ -28,6 +28,7 @@
     kernelDiagnostics,
     preZeroBaselineMean,
     spikeTriggeredAverage,
+    staOntoKernel,
     recoverKernelParametric,
     reconstructParametric,
     recoverKernelShaped,
@@ -62,7 +63,7 @@
     handoff = null,
     // AP-independent calcium (FOUNDATIONS §3, modeled on _80 ROI 1): 0 = the loaded trace as
     // it is, every event assumed kernel-explained; 1 = a trace whose calcium the spike train
-    // cannot account for at all. GLOBAL and set from the strip above the tabs (ADR-0050) —
+    // cannot account for at all. GLOBAL and set from the strip under the tabs (ADR-0050) —
     // this tab applies it to whatever is loaded, so the cost of a known violation is measured
     // on THIS recording's §3 checks rather than argued in the abstract. The Tab 1 handoff
     // arrives UNCONTAMINATED for that reason: the events are placed here, once.
@@ -538,17 +539,6 @@
     return kPad;
   }
 
-  /** STA samples re-aligned onto the kernel lag grid (shared dt/origin), null elsewhere. */
-  function staOntoKernel(sta, kernelLen, ws, staWs) {
-    const out = new Array(kernelLen).fill(null);
-    if (sta.empty) return out;
-    for (let k = 0; k < sta.samples.length; k++) {
-      const idx = ws - staWs + k;
-      if (idx >= 0 && idx < out.length) out[idx] = sta.samples[k];
-    }
-    return out;
-  }
-
   /** Source (ground-truth) kernel resampled onto the kernel lag grid (ADR-0034). Both share the
    *  handoff dt, so map by lag rounded to a sample; 0 outside the source support (causal padding). */
   function sourceOntoKernel(src, lagAxis, dt) {
@@ -567,7 +557,6 @@
     const dt = recoveryRegion.grid.dt;
     const { n, N, sdPad } = density;
     const ws = Math.round(winS / dt);
-    const staWs = Math.round(staWinS / dt);
     const { recReal, staTrace } = noisyTrace;
 
     // ---- METHOD 1: free-vector (ADR-0004) ----
@@ -614,7 +603,7 @@
       staPeakLagS = sta.times[bi];
       staPeakAmp = sta.samples[bi];
     }
-    const staOnKernel = staOntoKernel(sta, fvKernel.samples.length, ws, staWs);
+    const staOnKernel = staOntoKernel(sta, fvKernel.samples.length, ws);
 
     const kernelLag = Array.from(fvKernel.times); // both methods share this lag grid
 
@@ -785,7 +774,9 @@
     return metaRegions.map((r) => {
       const v = xlsxApi.windowRegion(recording, r, protocolOpts);
       if (!v.analyzable) return null;
-      const rr = recoverRegion(v, { col: selectedCol, lambda, stability: false });
+      const rr = recoverRegion(v, {
+        col: selectedCol, lambda, win: winS, staWin: staWinS, staBase: STABASE, stability: false,
+      });
       if (!rr.analyzable) return null;
       // recoverRegion (core, untouched) computes fv + pm; method 3 is recovered region-local
       // here in the UI from the SAME windowed view, so the all-regions overlay follows the
@@ -796,8 +787,7 @@
           : method === 'shaped'
             ? shapedKernelForView(v)
             : rr.pm.kernel.samples;
-      const staWs = Math.round(staWinS / rr.dt);
-      return { kernelV: Array.from(kSamples), staV: staOntoKernel(rr.sta, kSamples.length, rr.ws, staWs) };
+      return { kernelV: Array.from(kSamples), staV: staOntoKernel(rr.sta, kSamples.length, rr.ws) };
     });
   });
 
@@ -1211,7 +1201,7 @@
                 <input type="range" min="0" max="10" step="0.5" bind:value={noiseLevel} />
                 <output>{noiseLevel.toFixed(1)}×</output>
               </label>
-              <!-- The AP-independent dial is NOT here: it is in the strip above the tabs,
+              <!-- The AP-independent dial is NOT here: it is in the strip under the tabs,
                    the same place on every tab (ADR-0050). It used to sit in this fold, which
                    is the one place a control that must always be at hand cannot be. What
                    remains is the statement of what it did to THIS recording. -->
@@ -1372,7 +1362,7 @@
                  where the control is: a contaminated recovery must never be mistakable for
                  a measurement of the loaded file. -->
             {#if apIndepMix > 0}
-              <span class="contam" title="Synthetic AP-independent calcium is mixed into this trace — the recovery below is not a measurement of the loaded file. Clear it with the dial above the tabs.">
+              <span class="contam" title="Synthetic AP-independent calcium is mixed into this trace — the recovery below is not a measurement of the loaded file. Clear it with the slider under the tabs.">
                 ⚠ AP-independent mix {apIndepMix.toFixed(2)} — synthetic
               </span>
             {/if}
@@ -1545,7 +1535,7 @@
       <button class="methods-scrim" onclick={() => (showMethods = false)} aria-label="Close methods explainer"></button>
       <div class="methods-modal" role="dialog" aria-modal="true" aria-label="About the recovery methods">
         <button class="methods-close" onclick={() => (showMethods = false)} aria-label="Close">×</button>
-        <img src={methodsSvg} alt="Explainer of the four kernel-recovery methods: free-vector, parametric, shaped, and STA" />
+        <img src={methodsSvg} alt="Explainer: three kernel-recovery methods (free-vector, parametric, shaped) and the spike-triggered average (STA)" />
       </div>
     </div>
   {/if}

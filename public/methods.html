@@ -32,7 +32,7 @@
     "headline": "Recovering calcium-indicator kernels from ground-truth spike trains by regularized deconvolution",
     "name": "Colonel Kernel — Methods & Mathematical Reference",
     "url": "https://kernel.tonydefazio.com/methods",
-    "dateModified": "2026-07-12",
+    "dateModified": "2026-12-19",
     "author": { "@type": "Person", "name": "Richard Anthony DeFazio" },
     "about": {
       "@type": "WebApplication",
@@ -56,11 +56,11 @@
       The mathematics, algorithms, and interpretation rules behind
       <strong>Colonel Kernel</strong> &mdash; a client-side instrument for asking
       whether a single linear kernel relates recorded action potentials to a
-      measured calcium trace, and for reporting honestly when none does.
+      measured calcium trace, and for showing the evidence when none does.
     </p>
     <div class="docmeta">
       <span>Version <b>0.1.0</b></span>
-      <span>Revised <b>2026-12-14</b></span>
+      <span>Revised <b>December 19, 2026</b></span>
       <span>Status <b>Stable reference</b></span>
       <span>License <b>MIT (software)</b></span>
     </div>
@@ -266,18 +266,16 @@
   <div class="eq">
     <var>k&#770;</var> = argmin<sub><var>k</var></sub>
     &#8214; <var>x</var> <span class="op">&otimes;</span> <var>k</var> &minus; <var>y</var> &#8214;<sup>2</sup>
-    &nbsp;+&nbsp; &lambda;<sup>2</sup> &#8214; <var>L</var><var>k</var> &#8214;<sup>2</sup>
+    &nbsp;+&nbsp; &lambda; &#8214; <var>L</var><var>k</var> &#8214;<sup>2</sup>
     <span class="tag">(4)</span>
   </div>
   <p>
     Here <var>L</var> is a smoothness operator (a discrete Laplacian &mdash; a second-difference
-    penalty) and &lambda; is the regularization strength. Many deconvolution routines fix this
-    regularization at a hidden default &mdash; for example, MATLAB&rsquo;s constrained-least-squares
-    deconvolution (<code>deconvreg</code>) applies a Laplacian smoothness prior with no exposed
-    parameter, so the smoothing happens silently. <strong>Colonel Kernel instead makes
+    penalty) and &lambda; is the regularization strength. It is easy to overlook:
+    called with its defaults, MATLAB&rsquo;s constrained-least-squares deconvolution
+    (<code>deconvreg</code>) applies a Laplacian smoothness prior and chooses its strength itself. <strong>Colonel Kernel instead makes
     &lambda; an explicit, adjustable control</strong>, because whether an apparent feature
     survives across &lambda; is itself one of the four checks (&sect;<a href="#checks">8</a>).
-    What was hidden becomes inspectable.
   </p>
   <div class="callout">
     <span class="label">Why regularization stays visible</span>
@@ -343,7 +341,9 @@
   <h2 id="sta"><span class="num">7</span>Spike-triggered averaging (validation partner)</h2>
   <p>
     Every deconvolution is read against an <strong>independent</strong> spike-triggered average
-    (STA): the mean trace snippet in a symmetric window around each isolated spike. STA assumes
+    (STA): the mean trace snippet in a symmetric window around each isolated spike (in Tab&nbsp;2,
+    &plusmn;1&nbsp;s by default and adjustable from 0.25 to 3&nbsp;s, so by default it tests
+    little of a slow indicator&rsquo;s decay). STA assumes
     no kernel and solves no inverse problem, so agreement between STA and the deconvolved kernel is
     a primary &ldquo;is there a real kernel?&rdquo; signal. It shares the deconvolved kernel&rsquo;s
     <code>zeroIndex</code> origin so the two are comparable sample-for-sample about lag&nbsp;0.
@@ -523,7 +523,7 @@
       +0.6&nbsp;s and holds that peak stably across &lambda;&nbsp;=&nbsp;0.002&ndash;3. Free-vector
       (+0.60&nbsp;s), parametric (+0.63&nbsp;s), and STA
       (+0.80&nbsp;s) agree at the peak (the later STA peak is expected STA behavior). Yet the <em>global</em>
-      reconstruction fit is imperfect (a large calcium transient near 780&nbsp;s with no matching spikes; a
+      reconstruction fit is imperfect (a large calcium transient at about 787&ndash;800&nbsp;s with no matching spikes; a
       400&ndash;700&nbsp;s stretch of reduced gain). A coupled cell with localized decoupling episodes
       produces a <em>real kernel plus a less-than-perfect global fit</em> &mdash; precisely the
       machinery-gated / fit-reported split, not a &ldquo;no kernel&rdquo; verdict.
@@ -561,8 +561,7 @@
     <a href="https://doi.org/10.5281/zenodo.25203603">10.5281/zenodo.25203603</a> always resolves to
     the newest release.
   </p>
-  <div class="cite-box">DeFazio, R. A. Colonel Kernel: a client-side instrument for ground-truth
-calcium-indicator kernel recovery. Version 0.1.0 [Software], Zenodo, 2026.
+  <div class="cite-box">DeFazio, R. A. Colonel Kernel: client-side calcium-indicator kernel recovery. Version 0.1.0 [Software], Zenodo, 2026.
 https://doi.org/10.5281/zenodo.25203604. Methods &amp; Mathematical Reference:
 https://kernel.tonydefazio.com/methods</div>
   <div class="cite-box">@software{defazio_colonel_kernel_2026,
@@ -586,19 +585,24 @@ https://kernel.tonydefazio.com/methods</div>
     <li>Spike inference &mdash; the inverse problem in the opposite direction, addressed by dedicated
       method families that run outside this tool:
       <a href="https://github.com/HelmchenLabSoftware/Cascade" target="_blank" rel="noopener"><cite>CASCADE</cite></a>
-      (supervised deep learning trained on ground truth; Rupprecht et al., Helmchen lab),
+      (supervised deep learning trained on ground truth; Rupprecht et al. 2021, <a href="https://doi.org/10.1038/s41593-021-00895-5" target="_blank" rel="noopener"><cite>Nat. Neurosci.</cite></a>),
       <a href="https://github.com/MLspike/spikes" target="_blank" rel="noopener"><cite>MLspike</cite></a>
       (model-based Bayesian MAP inference over a biophysical generative model with
-      drifting baseline and indicator nonlinearities; Deneux et al.), and
+      drifting baseline and indicator nonlinearities; Deneux et al. 2016, <a href="https://doi.org/10.1038/ncomms12190" target="_blank" rel="noopener"><cite>Nat. Commun.</cite></a>), and
       <a href="https://github.com/j-friedrich/OASIS" target="_blank" rel="noopener"><cite>OASIS</cite></a>
-      (fast convex autoregressive sparse inference; Friedrich et al.). Colonel Kernel deliberately does
-      <em>not</em> assume the generative model these tools rely on.</li>
+      (fast convex autoregressive sparse inference; Friedrich et al. 2017, <a href="https://doi.org/10.1371/journal.pcbi.1005423" target="_blank" rel="noopener"><cite>PLOS Comput. Biol.</cite></a>). Colonel Kernel deliberately does
+      <em>not</em> assume the spike-to-calcium models that MLspike and OASIS rely on, or the training
+      data CASCADE relies on.</li>
     <li>Regularized deconvolution &mdash; Colonel Kernel recovers the kernel by regularized least squares
       with a Laplacian smoothness prior, the same well-established convention used by standard
       constrained-least-squares deconvolution (for example, MATLAB&rsquo;s
       <a href="https://www.mathworks.com/help/images/ref/deconvreg.html" target="_blank" rel="noopener"><cite>deconvreg</cite></a>).
-      The difference is that the tool exposes the regularization strength as an explicit control rather
-      than fixing it at a hidden default.</li>
+      The tool sets the regularization strength directly with a slider; by default
+      <code>deconvreg</code> searches for it within a range, given a noise power, though it also
+      accepts a fixed value. For calcium imaging, Rupprecht et al.
+      2021 (cited above; Extended Data Fig.&nbsp;1) extracted linear kernels from ground-truth
+      recordings by regularized linear deconvolution based on spike times, and tested each
+      neuron&rsquo;s kernel by its variability across the recording.</li>
     <li>Related interactive demonstrators &mdash;
       <a href="https://github.com/phiresky/convolution-demo" target="_blank" rel="noopener"><cite>phiresky/convolution-demo</cite></a>
       (client-side 1D forward convolution) and
@@ -613,7 +617,7 @@ https://kernel.tonydefazio.com/methods</div>
 
   <footer>
     <p>
-      Colonel Kernel &mdash; Methods &amp; Mathematical Reference, version 0.1.0, revised 2026-12-14. Software under the MIT
+      Colonel Kernel &mdash; Methods &amp; Mathematical Reference, version 0.1.0, revised December 19, 2026. Software under the MIT
       license. This document is a summary for citation; where it and the project&rsquo;s FOUNDATIONS / ADRs
       differ, those source documents govern.
     </p>

@@ -255,7 +255,8 @@
     // ADR-0028: in-band region LABELS, drawn on TOP of the data (the `draw` hook fires after
     // series) so each treatment epoch is named on the plot itself, in its region hue. Anchored
     // at the region start, clamped into view so a region scrolled off the left keeps its label.
-    if (regions && regions.some((r) => r.label)) {
+    // Always attached: a plot can be built before its regions arrive (Tab 2, loading a workbook).
+    {
       const sans = getComputedStyle(document.documentElement).getPropertyValue('--sans') || 'sans-serif';
       // uPlot's draw hook ctx is in DEVICE pixels (bbox/valToPos are device px and the ctx is
       // not pre-scaled), so a CSS-px font size must be multiplied by the device pixel ratio —
@@ -274,13 +275,22 @@
           ctx.save();
           ctx.font = '600 ' + fontPx + 'px ' + sans;
           ctx.textBaseline = 'top';
+          ctx.textAlign = 'left'; // uPlot leaves its axes' alignment set, which put labels left of their region
+          let free = L; // right edge of the last centered label, so neighbors never touch
           for (const r of regions) {
             if (!r.label) continue;
             const xa = u.valToPos(r.x0, 'x', true);
             const xb = u.valToPos(r.x1, 'x', true);
             if (xb < L || xa > R) continue; // region entirely off-screen
             const reserve = ctx.measureText(r.label).width + padX;
-            const x = Math.max(L + padX, Math.min(xa + padX, R - reserve));
+            // `labelCenter`: for a region narrower than its label. Centered on the visible part,
+            // then nudged right if the label before it is in the way (a phone's whole-trace view).
+            const x0 = r.labelCenter
+              ? Math.max(free, (Math.max(xa, L) + Math.min(xb, R) - reserve + padX) / 2)
+              : xa + padX;
+            const edge = r.labelCenter ? ctx.canvas.width : R; // a centered label may use the right margin
+            const x = Math.max(L + padX, Math.min(x0, edge - reserve));
+            if (r.labelCenter) free = x + reserve + padX / 2;
             ctx.fillStyle = r.labelColor || resolveColor('var(--text-h)');
             ctx.fillText(r.label, x, u.bbox.top + padY);
           }

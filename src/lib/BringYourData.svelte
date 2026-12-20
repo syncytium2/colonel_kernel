@@ -58,20 +58,20 @@
 <section class="byod" id="bring-your-own">
   <h2>Bring your own recording</h2>
   <p class="plain">
-    Colonel Kernel needs two things from you: a <strong>calcium trace</strong> and the
-    <strong>spike times you already know</strong> — from paired ephys, or any source you
-    trust. It does not find the spikes for you; knowing them is what makes the recovered
-    kernel a measurement rather than a guess.
+    You need two things: a <strong>calcium trace</strong> and the <strong>spike times you already
+    know</strong>, from paired electrophysiology or another source independent of the calcium
+    trace. Tab 2 does not find the spikes for you; knowing them is what makes measuring the kernel
+    possible. Your recording is never uploaded.
   </p>
 
   <div class="cta-row">
     <button class="dl primary" onclick={downloadXlsx} disabled={xlsxState === 'working'}>
       <span class="dl-title">{label(xlsxState, 'Download the template workbook')}</span>
-      <span class="dl-sub">.xlsx · recommended · supports regions</span>
+      <span class="dl-sub">.xlsx · recommended · several time regions</span>
     </button>
     <button class="dl" onclick={downloadCsv} disabled={csvState === 'working'}>
       <span class="dl-title">{label(csvState, 'Download the CSV version')}</span>
-      <span class="dl-sub">.csv · no spreadsheet needed · single region</span>
+      <span class="dl-sub">.csv · no spreadsheet needed · one time region</span>
     </button>
   </div>
 
@@ -80,14 +80,13 @@
   {/if}
 
   <p class="plain tip">
-    The template is not an empty skeleton — it is a small working recording
-    ({TEMPLATE_FACTS.frames} frames at {TEMPLATE_FACTS.rateHz} Hz, {TEMPLATE_FACTS.rois} ROIs,
-    {TEMPLATE_FACTS.regions.length} regions).
+    The template is a small simulated recording
+    ({TEMPLATE_FACTS.frames.toLocaleString('en-US')} frames at {TEMPLATE_FACTS.rateHz} Hz, {TEMPLATE_FACTS.rois} ROIs; the workbook
+    also marks {TEMPLATE_FACTS.regions.length} time regions, baseline and high K⁺).
     <strong>Download it and drop it straight into
     <button class="inline-link" onclick={() => onNavigate?.(2)}>Tab 2</button></strong>:
-    a kernel comes out, and you have seen the whole loop work before you risk your own
-    data on a format you have never watched succeed. Then paste your columns over the
-    example rows.
+    a kernel comes out for each time region. With the workbook, double-click a shaded region to see
+    its fit and checks. Once that works, paste your own columns over the example rows.
   </p>
 
   <details class="spec">
@@ -107,7 +106,7 @@
             A <code>time</code> column in seconds, then one column per ROI, one row per
             frame. <code>time</code> starts at 0 and strictly increases. Don't store the
             frame interval — it is derived from <code>time</code>. The first ROI column is
-            taken as the targeted cell.
+            taken as the targeted cell, the one whose spikes you recorded.
           </td>
         </tr>
         <tr>
@@ -115,8 +114,8 @@
           <td class="req">required</td>
           <td>
             One column, header exactly <code>spikes</code>, holding action-potential times
-            in seconds on the same clock as <code>trace.time</code>. Any length —
-            it does not have to match the frame count, and must never be padded to.
+            in seconds on the same clock as <code>trace.time</code>. It can be
+            shorter than the trace; leave the rest blank rather than padding it.
           </td>
         </tr>
         <tr>
@@ -131,7 +130,7 @@
       </tbody>
     </table>
 
-    <h3>Three rules that will bite you</h3>
+    <h3>Three things to check</h3>
     <ul>
       <li>
         <strong>Numbers must be numbers.</strong> Anything the spreadsheet can't hand over
@@ -147,25 +146,22 @@
         <code>baseline</code> analyzes the <strong>last 20 minutes</strong> of the period;
         one containing <code>high K</code> or <code>hiK</code> uses the whole period.
         <em>Any other name</em> is treated as a drug wash-in — the first 2 minutes are
-        dropped, then up to 20 minutes analyzed. Regions under 12 minutes are flagged but
-        still analyzed, and all three numbers are adjustable in Tab 2.
+        dropped, then up to 20 minutes analyzed. Baseline and wash-in
+        windows under 12 minutes are flagged but still analyzed; a wash-in region of 2 minutes or
+        less cannot be. The 2, 12 and 20 minute settings are adjustable in Tab 2.
       </li>
     </ul>
 
     <h3>The CSV alternative</h3>
     <p class="plain">
       One file with a <code>time</code> column, a <code>spikes</code> column, and one or
-      more ROI columns. The spike column is shorter than the others — leave the cells
-      below the last spike blank rather than padding them. A CSV carries no region table,
+      more ROI columns. The spike column can be shorter than the others; leave the cells
+      below the last spike blank. A CSV carries no region table,
       so it is always analyzed as a single region; that is the reason to prefer the
       workbook if you have one.
     </p>
   </details>
 
-  <p class="plain privacy">
-    Nothing you load is uploaded, and neither is anything you download — the template is
-    built inside your browser. Colonel Kernel makes no network requests at all.
-  </p>
 </section>
 
 <style>
@@ -202,12 +198,11 @@
   .dl:disabled { opacity: 0.6; cursor: progress; }
   .dl.primary {
     border-color: var(--accent);
-    background: var(--accent);
-    color: #fff;
+    background: var(--accent-ink);
+    color: var(--on-accent);
   }
-  .dl.primary .dl-sub { color: rgba(255, 255, 255, 0.85); }
+  .dl.primary .dl-sub { color: inherit; }
   .dl-title { font-size: 15.5px; font-weight: 650; }
-  .dl.primary .dl-title { color: #fff; }
   .dl-sub { font-size: 12.5px; font-family: var(--mono); color: var(--text); }
 
   .failure {
@@ -218,14 +213,13 @@
   }
 
   .tip { margin-top: 0; }
-  .privacy { font-size: 14px; margin-bottom: 0; }
 
   .inline-link {
     font: inherit;
     background: none;
     border: none;
     padding: 0;
-    color: var(--accent);
+    color: var(--accent-ink);
     font-weight: 600;
     cursor: pointer;
   }
@@ -259,8 +253,7 @@
   th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text); }
   td:first-child { white-space: nowrap; }
   .req, .opt { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; }
-  .req { color: var(--accent); font-weight: 700; }
-  .opt { opacity: 0.7; }
+  .req { color: var(--accent-ink); font-weight: 700; }
   code {
     font-family: var(--mono);
     font-size: 0.92em;

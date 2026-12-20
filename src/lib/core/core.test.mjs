@@ -33,7 +33,7 @@ import { tauRailed, peakAtBoundary, normalizeUnitPeak, rebinCounts } from './rea
 import { kernelDiagnostics, compareKernels } from './kernel-diagnostics.js';
 import { sigmaForLevel, addAWGN, mulberry32, SIGMA_COHORT_TYPICAL } from './noise.js';
 import { loadCsv } from './load-csv.js';
-import { spikeTriggeredAverage } from './sta.js';
+import { spikeTriggeredAverage, staOntoKernel } from './sta.js';
 import * as XLSX from 'xlsx';
 import { simulatePremise, SIM, EVENT_SHAPES } from './premise-sim.js';
 import {
@@ -933,6 +933,42 @@ ok('spikeSufficiency: at/above floor → sufficient', spikeSufficiency(25, 0.2, 
   ok('premise-sim: a 5-AP cluster sums well above a 1-AP one',
     p5 > p1 * 3.5 && p5 < p1 * 5.2, `1AP ${p1.toFixed(4)}, 5AP ${p5.toFixed(4)}`);
 
+  // The page says "bursts of one to five" and "once per spike": both must hold for what is DRAWN.
+  const seen = [];
+  for (const t of sim.spikes) {
+    const b = seen[seen.length - 1];
+    if (b && t - b[b.length - 1] < 1) b.push(t);
+    else seen.push([t]);
+  }
+  ok('premise-sim: bursts stay separate, so the reader sees as many as the caption counts',
+    seen.length === sim.clusters.length && seen.every((b) => b.length <= SIM.maxApsPerCluster),
+    `${seen.length} seen, ${sim.clusters.length} declared`);
+  ok('premise-sim: every spike lands in its own sample, so each one adds a kernel',
+    rasterize(sim.spikes, makeGrid({ sampleRate: SIM.rateHz, duration: SIM.durationS }), { amplitudeMode: 'unit' }).collisions === 0);
+
+  // What Tab 0 says recovery does with this trace: a believable kernel, and a collapsed fit.
+  {
+    const grid = makeGrid({ sampleRate: SIM.rateHz, duration: SIM.durationS });
+    const run = (samples) => recoverRegion({ name: 'premise', grid, rois: [{ samples }], spikeTimes: sim.spikes }, { stability: false });
+    const dirty = run(sim.calcium);
+    const clean = run(sim.calcium.map((v, i) => v - sim.apIndependent[i]));
+    const r2s = `with: fv ${dirty.fv.r2.toFixed(3)}, pm ${dirty.pm.r2.toFixed(3)}; without: fv ${clean.fv.r2.toFixed(3)}, pm ${clean.pm.r2.toFixed(3)}`;
+    ok('premise-sim: with the three events, the kernel explains about a quarter of the variance',
+      [dirty.fv.r2, dirty.pm.r2].every((r) => r > 0.2 && r < 0.3), r2s);
+    ok('premise-sim: without them, it explains more than 90%',
+      [clean.fv.r2, clean.pm.r2].every((r) => r > 0.9), r2s);
+    // "Most of the difference is the slow event": take out that one alone.
+    const g = sim.independentEvents.filter((e) => e.shape === 'slow');
+    const slowOnly = apIndependentTrace(grid, g);
+    const noSlow = run(sim.calcium.map((v, i) => v - slowOnly[i]));
+    ok('premise-sim: the slow event alone accounts for most of the lost variance',
+      ['fv', 'pm'].every((m) => noSlow[m].r2 - dirty[m].r2 > 0.6 * (clean[m].r2 - dirty[m].r2)),
+      `without the slow one: fv ${noSlow.fv.r2.toFixed(3)}, pm ${noSlow.pm.r2.toFixed(3)}`);
+    ok('premise-sim: the kernel itself still peaks near the true time and height',
+      [dirty.fv, dirty.pm].every((m) => Math.abs(m.peakLagS - 0.6) <= 0.25 && Math.abs(m.peakAmp / SIM.apAmp - 1) < 0.2),
+      `fv ${dirty.fv.peakLagS}/${dirty.fv.peakAmp}, pm ${dirty.pm.peakLagS}/${dirty.pm.peakAmp}`);
+  }
+
   // The figure's entire argument: these events have no spike under them.
   const clear = sim.independentEvents.every((e) =>
     sim.spikes.every((t) => Math.abs(t - e.atS) > 4 * SIM.tauDecay));
@@ -1179,6 +1215,21 @@ function round2(v) {
     near(pinchView([20, 40], full, 0.5, 0.25, 1, 1), [25, 45]));
   ok('zoom: a pan at full range goes nowhere', near(pinchView(full, full, 0.2, 0.8, 1, 1), full));
   ok('zoom: pinching out past full stops at full', isFull(pinchView([20, 40], full, 0.5, 0.5, 0.01, 1), full));
+}
+
+// --- STA on the kernel's lag grid (Tab 2's overlays) ------------------------
+// The STA must land at its own lag whatever window it was computed with: Tab 2 drew a ±2 s STA
+// as if it were ±1 s, one second late, on every multi-region recording.
+{
+  const dt = 0.1, ws = 50;
+  for (const w of [1, 2, 3]) {
+    const n = Math.round(w / dt);
+    const samples = new Array(2 * n + 1).fill(0);
+    samples[n + 3] = 1; // a peak at +0.3 s
+    const on = staOntoKernel({ samples }, 2 * ws + 1, ws);
+    ok(`sta: a ±${w} s STA peaking at +0.3 s is drawn at +0.3 s`, on.indexOf(1) === ws + 3, `index ${on.indexOf(1) - ws}`);
+  }
+  ok('sta: an empty STA draws nothing', staOntoKernel({ empty: true }, 11, 5).every((v) => v === null));
 }
 
 // --- summary ----------------------------------------------------------------

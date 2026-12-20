@@ -339,9 +339,11 @@
       <button class="labbtn" class:active={tab === REVIEW_TAB} onclick={() => (tab = REVIEW_TAB)} title="Lab only, dev server only: review jsMLspike's inferred events, blind">LAB · jsMLspike review</button>
     {/if}
     <!-- Shared plot-width preference — both tabs obey it (2026-07-03 layout unification). -->
+    {#if tab !== 0}
     <button class="widthbtn" onclick={() => (wide = !wide)} title="Toggle plot width">
       {wide ? '▥ Fit width' : '▤ Full width'}
     </button>
+    {/if}
     {#if onLabPage}
       <button class="navfoldbtn" onclick={() => (navFolded = true)} title="Fold the tabs away">▴ hide tabs</button>
     {/if}
@@ -704,6 +706,15 @@
   .navfoldbtn {
     font-family: var(--mono) !important;
     font-size: 13px !important;
+  }
+  /* Where the tabs can overflow, a fade at the right edge says the row scrolls; the padding
+     clears it at the end. */
+  @media (max-width: 900px) {
+    .tabs {
+      padding-right: 28px;
+      -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent);
+      mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent);
+    }
   }
   /* Phone: the same single row, tightened. The back link shrinks to its arrow (the label is
      kept for screen readers by aria-label), the title to 15px, and the tabs scroll sideways

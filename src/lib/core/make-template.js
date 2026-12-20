@@ -169,8 +169,9 @@ function instructionSheet(rec) {
     ['Region names', 'The name selects how the region is windowed. A name containing "baseline"'],
     ['', 'analyzes the LAST 20 MINUTES of the period; "high K" or "hiK" uses the whole'],
     ['', 'period; ANY OTHER name is treated as a drug wash-in — first 2 minutes dropped,'],
-    ['', 'then up to 20 minutes analyzed. Under 12 minutes is flagged but still analyzed.'],
-    ['', 'All three numbers are adjustable in Tab 2. Matching ignores case and punctuation.'],
+    ['', 'then up to 20 minutes analyzed, so 2 minutes or less leaves nothing to analyze.'],
+    ['', 'Baseline and wash-in windows under 12 minutes are flagged but still analyzed.'],
+    ['', 'The 2, 12 and 20 minute settings are adjustable in Tab 2. Matching ignores case and punctuation.'],
     ['Sheet names', 'Matched case-insensitively, so "Trace" and "trace" both work.'],
     [],
     ['ABOUT THE EXAMPLE DATA IN THIS FILE'],
@@ -179,7 +180,7 @@ function instructionSheet(rec) {
     ['', `tau_decay ${TRUE_KERNEL.tauDecay} s, peak ${TRUE_PEAK} dF/F0) plus noise at sigma ${NOISE_SIGMA}.`],
     ['', 'roi2 is the same cell driven more weakly. Those are the numbers Tab 2 should recover.'],
     ['', 'The two regions are 60 s each. Real protocol regions run for tens of minutes, so'],
-    ['', 'the app will flag these as short — that flag is the app reporting, not an error.'],
+    ['', 'the app flags the baseline as short — that is the app reporting, not an error.'],
   ];
 }
 

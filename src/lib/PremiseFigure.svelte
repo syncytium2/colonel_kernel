@@ -17,7 +17,8 @@
   // is not available — and the stacked pair is what Tabs 1 and 2 already use.
 
   import Plot from './Plot.svelte';
-  import { simulatePremise } from './core/premise-sim.js';
+  import { clampView } from './core/zoom.js';
+  import { simulatePremise, SHADE_S } from './core/premise-sim.js';
   import premisePng from './assets/premise_sim.png?url';
 
   // Synchronous on purpose. The generator costs ~1 ms and its core dependencies
@@ -50,10 +51,10 @@
       if (v > hi) hi = v;
     }
     const pad = (hi - lo) * 0.06;
-    return [lo - pad, hi + pad];
+    return [lo - pad, hi + (PHONE ? 3 : 2) * pad]; // headroom for the band labels
   })();
 
-  let zoom = $state(null); // [min,max], or null = full view
+  let zoom = $state.raw(null); // [min,max], or null = full view
   const xView = $derived(zoom ?? full);
 
   // Shade each event's ONSET on both bands, so it stays findable at any zoom and the raster
@@ -65,10 +66,13 @@
   // marks where it STARTS, which is where "no spike caused this" is actually shown.
   const SHADE = 'var(--shade-event)'; // app.css; resolved per draw, so it follows the scheme
   const regions = sim.independentEvents.map((e) => ({
-    x0: e.atS - 3,
-    x1: e.atS + 9,
+    x0: e.atS + SHADE_S[0],
+    x1: e.atS + SHADE_S[1],
     color: SHADE,
   }));
+  // Named on the plot: a shaded bar over a calcium trace usually means a stimulus, and these mean
+  // the opposite. Only the trace band carries the label; the raster below is visibly empty.
+  const labeled = regions.map((r) => ({ ...r, label: 'no spikes', labelCenter: true }));
 
   // Equal right-edge padding on both bands. uPlot only reserves right-edge space when an
   // x-axis is shown, and only the lower band shows one — without this the plot areas shear
@@ -84,9 +88,11 @@
   // in the full view, and a reader who never zooms never sees the point of the figure.
   const jumps = sim.independentEvents.map((e, i) => ({
     label: e.shape === 'slow' ? 'slow event' : `brief event ${i === 0 ? '1' : '2'}`,
-    range: [e.atS - 14, e.atS + (e.shape === 'slow' ? 52 : 26)],
+    // Long enough that each view also holds a whole spike-driven transient to compare with.
+    range: clampView([e.atS - 14, e.atS + (e.shape === 'slow' ? 52 : 42)], full, 1),
   }));
 
+  const count = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
   const fmt = (v) => (Number.isFinite(v) ? v.toFixed(0) : '—');
   const spikesInView = $derived(
     sim.spikes.filter((s) => s >= xView[0] && s <= xView[1]).length,
@@ -108,7 +114,7 @@
       yAxisSize={54}
       padRight={PAD_R}
       yLabel="dF/F₀"
-      {regions}
+      regions={labeled}
       syncKey="premise-x"
       cursorPoints={true}
       zoomable
@@ -131,6 +137,7 @@
       padRight={PAD_R}
       barSize={[0.35, 2]}
       yLabel="spikes"
+      yBare
       {regions}
       syncKey="premise-x"
       cursorPoints={false}
@@ -142,50 +149,54 @@
   </div>
 
   <div class="controls">
-    <span class="hint mouse">Drag either band to zoom · double-click to reset</span>
+    <span class="hint mouse">Drag across the plot to zoom · double-click to reset</span>
     <span class="hint touch">Pinch to zoom · swipe to pan · double-tap to reset</span>
     <span class="jump">
       <span class="jump-label">Jump to:</span>
       {#each jumps as j}
-        <button type="button" onclick={() => (zoom = j.range)}>{j.label}</button>
+        <button type="button" aria-pressed={zoom === j.range} onclick={() => (zoom = j.range)}>{j.label}</button>
       {/each}
-      {#if zoom}
-        <button type="button" class="reset" onclick={() => (zoom = null)}>whole trace</button>
-      {/if}
+      <!-- always present, so the row never shifts under the pointer -->
+      <button type="button" class="reset" disabled={!zoom} onclick={() => (zoom = null)}>whole trace</button>
     </span>
   </div>
 
+  <!-- The bands are canvas: no text for a screen reader, no keyboard path to the zoom. This is
+       the accessible equivalent; sighted readers have the caption, the prose and the link. -->
+  <p class="alt">
+    A simulated recording: {sim.spikes.length} action potentials in {sim.clusters.length}
+    bursts of one to five, shown as ticks in a band beneath the calcium
+    trace. Each burst produces a transient roughly proportional to the number of spikes in it.
+    {sim.independentEvents.length} more calcium events start with no action potentials beneath
+    them. In time order: a brief, symmetric one; a slow one, the tallest in the trace, which
+    decays for most of a minute while later spikes arrive on its tail; and a second brief one.
+    None of them matches the shape and time course of the spike-driven transients.
+  </p>
+
   <figcaption>
     <span class="cap-text">
-      <strong>Simulated</strong>, not a recording — the model the tool assumes, plus three
-      violations of it. The shaded events have no action potentials beneath them. The dF/F₀
-      axis stays fixed as you zoom, so amplitudes remain comparable.
+      <strong>Simulated</strong>, not a recording. <span class="key" aria-hidden="true"></span>
+      Shading marks where three calcium events start with no spikes (action potentials) beneath
+      them; every other transient comes from a burst of one to five spikes. A method that assumes
+      every event came from a spike can still return a believable kernel (the calcium one spike adds)
+      from this trace.
+      <a href={premisePng} target="_blank" rel="noopener">Open a still version ↗</a>
     </span>
     <span class="state">
       {#if zoom}
-        {fmt(xView[0])}–{fmt(xView[1])} s · {spikesInView} spikes · {eventsInView} shaded
+        {fmt(xView[0])}–{fmt(xView[1])} s · {count(spikesInView, 'spike')} ·
+        {count(eventsInView, 'spike-free event')}
       {:else}
-        {sim.calcium.length.toLocaleString()} samples · {sim.spikes.length} spikes in
-        {sim.clusters.length} bursts · {sim.independentEvents.length} unexplained events
+        {sim.calcium.length.toLocaleString('en-US')} samples · {sim.spikes.length} spikes in
+        {sim.clusters.length} bursts · {count(sim.independentEvents.length, 'spike-free event')}
       {/if}
     </span>
   </figcaption>
-
-  <!-- The bands are canvas: no text for a screen reader, no keyboard path to the zoom.
-       This is the accessible equivalent, and the rendered figure is the static fallback. -->
-  <p class="alt">
-    A simulated recording: {sim.spikes.length} action potentials in {sim.clusters.length}
-    bursts of one to five, shown as ticks in a band beneath the calcium trace. Each burst
-    produces a transient roughly proportional to the number of spikes in it. Three further
-    calcium events have no action potentials beneath them at all — one tall, brief and
-    symmetric, one rising slowly and decaying for most of a minute, and a third brief one.
-    Neither shape matches the spike-driven transients.
-    <a href={premisePng} target="_blank" rel="noopener">Open the rendered figure ↗</a>
-  </p>
 </figure>
 
 <style>
   .premise {
+    position: relative; /* holds the hidden text equivalent inside the scroller */
     margin: 16px 0 20px;
     border: 1px solid var(--border);
     border-radius: 12px;
@@ -228,12 +239,14 @@
     border: 1px solid var(--border);
     border-radius: 999px;
     background: var(--bg);
-    color: var(--accent);
+    color: var(--accent-ink);
     font-weight: 600;
     cursor: pointer;
   }
   .jump button:hover { border-color: var(--accent-border); }
+  .jump button[aria-pressed='true'] { background: var(--accent-ink); border-color: var(--accent-ink); color: var(--on-accent); }
   .jump button.reset { color: var(--text); font-weight: 500; }
+  .jump button:disabled { opacity: 0.45; cursor: default; }
 
   /* NOT display:flex — the shared figcaption rule in Help.svelte is a flex row, which turns
      every inline child into a flex item and inserts a gap before punctuation ("Simulated ,
@@ -245,7 +258,18 @@
     line-height: 1.55;
     color: var(--text-muted, var(--text));
   }
-  .cap-text { max-width: 78ch; }
+  .cap-text { display: block; max-width: 84ch; }
+  .cap-text a { color: var(--accent-ink); font-weight: 600; margin-left: 4px; white-space: nowrap; }
+  .key {
+    display: inline-block;
+    width: 1.1em;
+    height: 0.8em;
+    margin: 0 2px 0 4px;
+    border-radius: 2px;
+    background: var(--shade-event);
+    outline: 1px solid var(--border);
+    vertical-align: -0.05em;
+  }
   .state {
     display: block;
     margin-top: 4px;
@@ -253,16 +277,16 @@
     font-size: 11.5px;
   }
 
+  /* visually hidden, still read aloud */
   .alt {
-    margin: 10px 0 0;
-    padding-top: 8px;
-    border-top: 1px solid var(--border);
-    font-size: 13px;
-    line-height: 1.55;
-    color: var(--text-muted, var(--text));
-    max-width: 78ch;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
-  .alt a { font-weight: 600; margin-left: 4px; white-space: nowrap; }
 
   /* Phone: the figure opens the page, so plot + jump buttons must fit the first screen with
      no scrolling. The trace takes what the viewport leaves after the nav (~85px), the card
@@ -278,6 +302,8 @@
     .trace { height: clamp(170px, calc(100dvh - 350px), 460px); }
     .jump-label { display: none; }
     .jump { justify-content: center; }
+    /* it wraps to a row of its own here, so showing it only when useful moves no other button */
+    .jump button.reset:disabled { display: none; }
     .hint { width: 100%; text-align: center; font-size: 12px; }
     .controls { margin-top: 6px; justify-content: center; }
   }

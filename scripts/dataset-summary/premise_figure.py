@@ -34,8 +34,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
-TRACE_COLOR = "#1f77b4"
-TICK_COLOR = "red"
+# The live figure's light-scheme colors (app.css).
+TRACE_COLOR = "#2a9d8f"
+TICK_COLOR = "#08060d"
 MARK_COLOR = "#f0a800"
 
 
@@ -52,7 +53,7 @@ def draw(ax, t, y, spikes, base, band_h, xlim, ylim, title):
     ax.set_xlim(*xlim)
     ax.set_ylim(*ylim)
     ax.set_xlabel("time (s)")
-    ax.set_ylabel("dF/F0")
+    ax.set_ylabel("dF/F₀")
     ax.set_title(title, fontsize=11)
 
 
@@ -63,7 +64,7 @@ def main():
     ap.add_argument(
         "--zoom-pad",
         type=float,
-        default=28.0,
+        default=36.0,
         help="seconds of context either side of the highlighted AP-independent event",
     )
     args = ap.parse_args()
@@ -80,6 +81,7 @@ def main():
     y = d["calcium"]
     spikes = d["spikes"]
     events = d["independentEvents"]
+    shade = d["shadeS"]  # onset only, from premise-sim.js, as the live figure draws it
 
     lo, hi = min(y), max(y)
     span = hi - lo
@@ -109,16 +111,16 @@ def main():
         band_h,
         (t[0], t[-1]),
         ylim,
-        f"Simulated recording — {len(spikes)} action potentials in "
-        f"{len(d['clusters'])} bursts of 1–5 (red ticks), plus "
-        f"{len(events)} calcium events with no action potentials (shaded)",
+        f"Simulated trace: {len(spikes)} action potentials in "
+        f"{len(d['clusters'])} bursts of 1–5 (ticks), plus "
+        f"{len(events)} calcium events that start with none (onsets shaded)",
     )
     for e in events:
-        ax_top.axvspan(e["atS"] - 6, e["atS"] + 14, color=MARK_COLOR, alpha=0.16, zorder=0)
+        ax_top.axvspan(e["atS"] + shade[0], e["atS"] + shade[1], color=MARK_COLOR, alpha=0.16, zorder=0)
 
     label = {
-        "narrow": "tall, brief, near-symmetric",
-        "slow": "medium rise, very slow decay",
+        "narrow": "brief, symmetric",
+        "slow": "slower rise, very slow decay",
     }
     for col, e in enumerate(picks):
         pad = args.zoom_pad if e.get("shape") == "narrow" else args.zoom_pad * 1.6
@@ -134,15 +136,15 @@ def main():
             band_h,
             (z0, z1),
             ylim,
-            f"no-AP event, {label.get(e.get('shape'), e.get('shape'))} "
+            f"spike-free event, {label.get(e.get('shape'), e.get('shape'))} "
             f"— {z0:.0f}–{z1:.0f} s",
         )
-        ax.axvspan(e["atS"] - 2, e["atS"] + pad * 0.75, color=MARK_COLOR, alpha=0.16, zorder=0)
-        if col > 0:
-            ax.set_ylabel("")
+        ax.axvspan(e["atS"] + shade[0], e["atS"] + shade[1], color=MARK_COLOR, alpha=0.16, zorder=0)
 
     fig.subplots_adjust(left=0.065, right=0.985, top=0.935, bottom=0.08)
-    fig.savefig(args.out)
+    fig.savefig(args.out, metadata={
+        "Title": "Simulated calcium trace with three spike-free events (Colonel Kernel)",
+        "Author": "Colonel Kernel, kernel.tonydefazio.com"})
     plt.close(fig)
 
     print(

@@ -1,0 +1,36 @@
+{
+  "hook": ".claude/settings.json",
+  "families": [
+    {
+      "label": "murderboard",
+      "slug": "syncytium2/murderboard",
+      "clone": "~/Developer/murderboard",
+      "ref": "origin/main",
+      "files": [
+        "docs/doc_review_process.md",
+        "tools/murderboard_freshness.sh",
+        "tools/murderboard_roster.sh",
+        "tools/murderboard_prose.sh",
+        "tools/murderboard_subagents.sh",
+        "tools/murderboard_model_gate.sh",
+        "tools/murderboard_revendor.py",
+        "tools/murderboard_agents.py",
+        "tools/fetch_paper.py",
+        ".claude/skills/murderboard/SKILL.md"
+      ],
+      "remap": {
+        "docs/doc_review_process.md": "doc_review_process.md",
+        "tools/murderboard_freshness.sh": "murderboard_freshness.sh",
+        "tools/murderboard_roster.sh": "murderboard_roster.sh",
+        "tools/murderboard_prose.sh": "murderboard_prose.sh",
+        "tools/murderboard_subagents.sh": "murderboard_subagents.sh",
+        "tools/murderboard_model_gate.sh": "murderboard_model_gate.sh",
+        "tools/murderboard_revendor.py": "murderboard_revendor.py",
+        "tools/murderboard_agents.py": "murderboard_agents.py",
+        "tools/fetch_paper.py": "fetch_paper.py",
+        ".claude/skills/murderboard/SKILL.md": "skills/murderboard/SKILL.md"
+      },
+      "adapted": []
+    }
+  ]
+}
