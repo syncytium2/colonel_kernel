@@ -59,8 +59,8 @@
 
 <div class="help">
   <header class="hero">
-    <p class="eyebrow">Start here</p>
-    <h1>Colonel Kernel</h1>
+    <!-- The title is the app header's h1, on the one top row with the back link and the
+         tabs (2026-12-19); the hero keeps what the header does not say. -->
     <p class="tagline">
       A friendly tool for a single idea: a burst of neural spikes gets turned into
       a smooth calcium signal, and we want to see the <em>shape</em> that links the two.
@@ -244,20 +244,6 @@
   }
 
   .hero { margin: 8px 0 24px; }
-  .eyebrow {
-    font-size: 12px;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--accent);
-    font-weight: 700;
-    margin: 0 0 8px;
-  }
-  .hero h1 {
-    font-size: 34px;
-    color: var(--text-h);
-    margin: 0 0 10px;
-    letter-spacing: -0.01em;
-  }
   .tagline {
     font-size: 19px;
     line-height: 1.5;
@@ -424,25 +410,26 @@
     .mc-arrow { margin-left: 0; }
   }
 
-  /* Phone: lead with the figure (Tony, 2026-12-15). It opens the page, filling the first
-     screen; the hero and every word of the argument follow it. Done by visual order only, so
-     the DOM (and a screen reader) still reads hero → problem → figure → argument: the figure
-     is canvas, and its text equivalent belongs after the sentence that introduces it.
-     `display: contents` lifts the problem section's children into the column so the figure
-     can be ordered ahead of the hero, which sits outside that section. */
+  /* Lead with the figure, at every width (Tony: phone 2026-12-15, desktop 2026-12-19, "the
+     figure must go at the top. there's too much text above it"). It opens the page; the hero
+     and every word of the argument follow it. Done by visual order only, so the DOM (and a
+     screen reader) still reads hero → problem → figure → argument: the figure is canvas, and
+     its text equivalent belongs after the sentence that introduces it. `display: contents`
+     lifts the problem section's children into the column so the figure can be ordered ahead
+     of the hero, which sits outside that section. */
+  .help {
+    display: flex;
+    flex-direction: column;
+    padding-top: 0;
+  }
+  .help > *, .problem > * { flex-shrink: 0; } /* .help scrolls; its items never squeeze */
+  .problem { display: contents; }
+  .help :global(.premise) {
+    order: -1;
+    margin-top: 0;
+  }
   @media (max-width: 640px) {
-    .help {
-      display: flex;
-      flex-direction: column;
-      padding-top: 0;
-    }
-    .problem { display: contents; }
-    .help :global(.premise) {
-      order: -1;
-      margin-top: 0;
-    }
     .hero { margin-top: 4px; }
-    .hero h1 { font-size: 28px; }
     .tagline { font-size: 17px; }
   }
 </style>

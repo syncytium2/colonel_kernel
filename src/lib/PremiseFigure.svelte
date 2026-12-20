@@ -193,7 +193,9 @@
     background: var(--bg);
   }
   .band { min-height: 0; }
-  .trace { height: clamp(190px, 27vh, 310px); }
+  /* The figure opens Tab 0 (Help.svelte), so the trace takes what the first screen leaves
+     after the nav (~140px), the raster, the controls and a first line of caption (~260px). */
+  .trace { height: clamp(220px, calc(100dvh - 400px), 520px); }
   /* The raster takes an EXPLICIT Plot height rather than `fill`: it owns the shared x-axis,
      and uPlot reserves ~50px for ticks plus the title, so inside a short fill container it
      spent the whole box on the axis and left the plot area 0px tall — the stems rendered
@@ -271,9 +273,9 @@
      buttons on one row. */
   @media (max-width: 640px) {
     .premise { padding: 8px 8px 8px; margin-bottom: 16px; }
-    /* 380 = the 360 budgeted for nav, card, raster, jump row and Safari's floating toolbar,
-       plus the one-line touch hint. */
-    .trace { height: clamp(170px, calc(100dvh - 380px), 460px); }
+    /* 350 = the one-row header (~55px), card, raster, touch hint, jump row, and ~100px for
+       Safari's floating toolbar. */
+    .trace { height: clamp(170px, calc(100dvh - 350px), 460px); }
     .jump-label { display: none; }
     .jump { justify-content: center; }
     .hint { width: 100%; text-align: center; font-size: 12px; }

@@ -2347,4 +2347,25 @@
   .band .legend {
     flex: none;
   }
+
+  /* Phone: each band's head and legend get one tight line apiece, so the band's height goes
+     to the plot. Unshrunk, the reconstruction band's title wrapped to two lines, its zoom note
+     and legend took two more, and the plot was pushed out of the bottom of its box. The full
+     title stays as a tooltip-free ellipsis; the zoom note is mouse wording (touch is pinch /
+     swipe / double-tap, the same as Tab 0). */
+  @media (max-width: 640px) {
+    .band { padding: 6px 10px; }
+    .band-head, .band .legend { line-height: 1.3; gap: 4px 10px; }
+    .band-head .plot-label {
+      flex: 1 1 0;
+      min-width: 0;
+      font-size: 11px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .zoomnote { display: none; }
+    .band .legend { font-size: 11px; }
+    .band .legend .agree { flex-basis: 100%; margin-left: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  }
 </style>
