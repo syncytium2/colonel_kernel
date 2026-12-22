@@ -1,6 +1,6 @@
 # NEXT_SESSION
 
-**Working state as of 2026-12-18 (Ann Arbor time).** Read [`FOUNDATIONS.md`](FOUNDATIONS.md)
+**Working state as of 2026-12-22 (Ann Arbor time).** Read [`FOUNDATIONS.md`](FOUNDATIONS.md)
 first (canonical), then this.
 
 > **Rule for this file:** one dated state block, one next action, and a list of genuinely open
@@ -13,9 +13,14 @@ first (canonical), then this.
 
 ## Where things stand
 
-- **The public app** is unchanged since the last deploy (`6290364`, 2026-10-19; see
-  [DEPLOYED.md](DEPLOYED.md)). Everything merged since is dev-server-only, and `npm run lab-check`
-  proves none of it reaches `dist/`.
+- **The public app was deployed 2026-12-22 at `b304eb0`** (see [DEPLOYED.md](DEPLOYED.md)), with
+  PRs #31 and #32: the AP-independent dial now moves Tab 2's all-regions kernels; the Tab 1 kernel
+  stretches by dragging (±40 s axis, peak 1 and calcium τ decay 10 s by default, wider ranges);
+  game mode left the nav for a Learn | Play switch in each tab's sidebar (`#tabN-play`) with a
+  blinking "do this here" flag in every game; an STA checkbox in Tab 2's kernel box; Tab 2's
+  window fits a handed-off kernel and its slider now moves the axis; Tab 3 deconvolves the full
+  trace (no right-edge hook); "Bring your own recording" is its own Tab 4; born / updated /
+  commit under the title.
 - **All four branches are merged to `main`** (2026-12-07): `lab-exclusions` and
   `lab-contract-v3` (the kernel-extraction and kernel-review lab pages, the contract-v3 reader
   with masked recovery), `claude/review-page-jsmlspike` (the jsMLspike review page), and
@@ -109,6 +114,17 @@ npm run lab-dev
   (2026-12-07). A contract change; interface2 waits for agreed field names.
 - **Contract v3 reader questions still open:** F0 for the page's own extraction variants over
   NaN gaps; whether `onset-only` frames are masked (today: yes); `spikes.gaps` handling.
+
+**App, from 2026-12-22 (offered, not started):**
+- **`lambda-explainer` is not merged** (the primary checkout's branch: Tab 0 explains λ). It will
+  conflict with `main` in `src/lib/Help.svelte`, where #32 moved "Bring your own recording" to
+  Tab 4 and repointed Tab 0's links to it.
+- **The dev server shows a Vite error overlay** unless `CK_JSMLSPIKE_DIR` is set: `App.svelte`
+  imports the review page whenever `import.meta.env.DEV`, contradicting the comment in
+  `vite.config.js`. `vite preview` of a build avoids it.
+- With peak 1 as the default, Tab 1's noise is invisible at its current level.
+- Tab 0 has no card for Tab 4; Stamp the kernel's spike row is cramped; the wider ranges reach
+  unphysiological kernels with no warning.
 
 **Held (Tony, 2026-12-07: "hold for now").** The app items listed in the archive under
 "▶ Next action" and "Open items": scored rounds that can be rewritten after scoring, the plot
