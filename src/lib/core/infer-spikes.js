@@ -61,6 +61,34 @@ export function inferSpikes(trace, kernel, { lambda = 0 } = {}) {
 }
 
 /**
+ * Spike inference from the FULL linear-convolution output (tail included), as
+ * convolveOnGrid returns it — output sample i sits at grid sample i − zeroIndex.
+ *
+ * Why not `inferSpikes(out.slice(0, n))`: cutting the trace at the end of the
+ * recording turns a still-elevated tail into a step to zero, which deconvolves
+ * as a large negative hook at the right edge (seen in Tab 3 once AP-independent
+ * calcium lands near the end, 2026-12-22). Keeping the tail, and wrapping the
+ * acausal head (symmetric kernels) to the high end, makes the circular problem
+ * an exact copy of the linear one: N ≥ out.length, so nothing aliases.
+ *
+ * @param {ArrayLike<number>} out full convolution output, length n + m − 1
+ * @param {{samples: ArrayLike<number>, zeroIndex: number}} kernel
+ * @param {number} n recording-grid length to return
+ * @param {{lambda?: number}} [opts]
+ * @returns {Float64Array} recovered input, length n, aligned to the grid samples
+ */
+export function inferSpikesFromFull(out, kernel, n, { lambda = 0 } = {}) {
+  const L = out.length;
+  const N = nextPow2(Math.max(2, L, n));
+  const y = new Float64Array(N);
+  const z = kernel.zeroIndex;
+  for (let i = 0; i < L; i++) y[(((i - z) % N) + N) % N] = out[i] ?? 0;
+  const psf = kernelToCircularPsf(kernel, N);
+  const latent = deconvolveCircular(y, psf, lambda);
+  return latent.slice(0, n);
+}
+
+/**
  * Honest-illustration summary of a recovered input against the true spike
  * train — the numbers Tab 3 surfaces to make the failure legible rather than
  * hiding it.

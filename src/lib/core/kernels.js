@@ -33,24 +33,24 @@ export const KERNEL_LIBRARY = [
   {
     id: 'gaussian',
     label: 'Gaussian',
-    params: [{ key: 'sigma', label: 'width σ (s)', min: 0.01, max: 0.5, step: 0.01, default: 0.1 }],
+    params: [{ key: 'sigma', label: 'width σ (s)', min: 0.01, max: 5, step: 0.01, default: 0.1 }],
   },
   {
     id: 'exponential',
     label: 'Exponential decay',
-    params: [{ key: 'tau', label: 'τ (s)', min: 0.02, max: 1, step: 0.01, default: 0.2 }],
+    params: [{ key: 'tau', label: 'τ (s)', min: 0.02, max: 20, step: 0.01, default: 0.2 }],
   },
   {
     id: 'boxcar',
     label: 'Boxcar',
-    params: [{ key: 'length', label: 'length (s)', min: 0.02, max: 1, step: 0.01, default: 0.3 }],
+    params: [{ key: 'length', label: 'length (s)', min: 0.02, max: 30, step: 0.01, default: 0.3 }],
   },
   {
     id: 'calcium',
     label: 'Calcium indicator',
     params: [
-      { key: 'tauRise', label: 'τ rise (s)', min: 0.01, max: 0.3, step: 0.01, default: 0.2 },
-      { key: 'tauDecay', label: 'τ decay (s)', min: 0.05, max: 2, step: 0.05, default: 0.4 },
+      { key: 'tauRise', label: 'τ rise (s)', min: 0.01, max: 5, step: 0.01, default: 0.2 },
+      { key: 'tauDecay', label: 'τ decay (s)', min: 0.05, max: 20, step: 0.05, default: 10 },
     ],
   },
 ];

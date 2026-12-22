@@ -18,11 +18,14 @@
   // 42vh is taken straight out of the time bands: Tab 3 measured 399px of top row against
   // 397px for THREE bands, which left its axis-carrying raster with a 0px plot. Opt-in, so
   // no existing tab moves.
-  let { wide = false, compactTop = false, rail, summary, kernelPanel, bands } = $props();
+  //
+  // `mode` (optional) puts the Learn | Play switch at the top of the rail — see ModeSwitch.
+  import ModeSwitch from './ModeSwitch.svelte';
+  let { wide = false, compactTop = false, mode = null, rail, summary, kernelPanel, bands } = $props();
 </script>
 
 <div class="shell" class:capped={!wide}>
-  <aside class="rail">{@render rail?.()}</aside>
+  <aside class="rail">{#if mode}<ModeSwitch {mode} />{/if}{@render rail?.()}</aside>
   <div class="plots">
     <div class="top-row" class:compact={compactTop}>
       <section class="summary">{@render summary?.()}</section>

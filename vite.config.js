@@ -23,6 +23,9 @@ function gitDate(cmd, fallback) {
 }
 const BUILD_BORN = gitDate('git log --max-parents=0 --format=%cs', '2026-06-21')
 const BUILD_UPDATED = gitDate('git log -1 --format=%cs', '')
+// The version shown in the app header: the commit the bundle was built from, the same id
+// DEPLOYED.md records, so a reader's "which version?" and the deploy log name one thing.
+const BUILD_COMMIT = gitDate('git rev-parse --short HEAD', '')
 
 // In a shallow clone HEAD has no parents in the truncated graph, so
 // `--max-parents=0` returns HEAD's date and the Born line silently renders the
@@ -432,5 +435,6 @@ export default defineConfig({
   define: {
     __BUILD_BORN__: JSON.stringify(BUILD_BORN),
     __BUILD_UPDATED__: JSON.stringify(BUILD_UPDATED),
+    __BUILD_COMMIT__: JSON.stringify(BUILD_COMMIT),
   },
 })

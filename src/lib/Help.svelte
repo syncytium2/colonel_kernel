@@ -9,10 +9,8 @@
   // buttons drop the reader straight into Tab 1 / Tab 2.
   let { onNavigate } = $props();
 
-  // "Bring your own recording" — the input contract, the template download, and the
-  // quick start. Its own component because it owns real behaviour (a code-split
-  // SheetJS import and two blob downloads), and Help.svelte is otherwise pure prose.
-  import BringYourData from './BringYourData.svelte';
+  // "Bring your own recording" (the input contract, the template download, the quick start)
+  // used to be a section of this page. It is Tab 4 now (App.svelte); this page links to it.
 
   // The premise figure — live and x-zoomable. It opens Tab 0 because the problem should
   // be the first thing a visitor meets: spikes and calcium correspond only SOMETIMES, and
@@ -22,17 +20,6 @@
   // The trace is SIMULATED and generated in the browser, so no data ships — which is what
   // makes an interactive version possible at all; see src/lib/core/premise-sim.js.
   import PremiseFigure from './PremiseFigure.svelte';
-
-  // That section reads best late — after the problem, the tabs and the first run — but
-  // measured at 1000px wide it starts ~80% down a 3365px page, which is a long scroll for
-  // the most actionable thing here. This jump sits with the tab cards, where a reader who
-  // already has data is deciding where to go.
-  function jumpToOwnData() {
-    const el = document.getElementById('bring-your-own');
-    if (!el) return;
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
-  }
 
   // The "help document" — the four-methods explainer figure. Same asset the
   // Tab 2 "?" modal uses (src/lib/assets/methods_explainer.svg), surfaced here
@@ -194,7 +181,7 @@
     </div>
     <p class="jump">
       Already have a recording of your own?
-      <button class="inline-link" onclick={jumpToOwnData}>See what the file needs to look like ↓</button>
+      <button class="inline-link" onclick={() => onNavigate?.(4)}>Tab 4 shows what the file needs to look like →</button>
     </p>
   </section>
 
@@ -207,12 +194,11 @@
       <li>Nudge <strong>Measurement noise</strong> up to make it look like real data.</li>
       <li>Jump to <button class="inline-link" onclick={() => onNavigate?.(2)}>Tab 2</button>
         to recover the kernel from that signal.</li>
-      <li>Ready for real data? Take the template below, drop it into Tab 2 to watch the
-        loop work, then paste your own recording over it.</li>
+      <li>Ready for real data? Take the template from
+        <button class="inline-link" onclick={() => onNavigate?.(4)}>Tab 4</button>, drop it into
+        Tab 2 to watch the loop work, then paste your own recording over it.</li>
     </ol>
   </section>
-
-  <BringYourData {onNavigate} />
 
   <section class="reassure">
     <div class="r-icon" aria-hidden="true">🔒</div>

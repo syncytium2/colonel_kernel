@@ -1181,6 +1181,30 @@ function round2(v) {
   ok('zoom: pinching out past full stops at full', isFull(pinchView([20, 40], full, 0.5, 0.5, 0.01, 1), full));
 }
 
+// --- inferSpikesFromFull: no edge hook when the trace is still high at the end ---
+{
+  const { inferSpikesFromFull, inferSpikes } = await import('./infer-spikes.js');
+  const dt = 0.1, n = 300;
+  const x = new Float64Array(n);
+  x[50] = 1; x[n - 5] = 1; // a spike just before the end: the trace is high at the cut
+  for (const id of ['calcium', 'gaussian']) {
+    const params = { ...defaultParams(id) };
+    if (id === 'calcium') params.tauDecay = 10;
+    const k = buildKernel(id, params, dt);
+    const out = convolveLinear(x, k.samples);
+    const rec = inferSpikesFromFull(out, k, n, { lambda: 0 });
+    let maxErr = 0;
+    for (let i = 0; i < n; i++) maxErr = Math.max(maxErr, Math.abs(rec[i] - x[i]));
+    ok(`inferSpikesFromFull (${id}): exact recovery incl. a spike at the edge`, maxErr < 1e-6);
+    if (id === 'calcium') {
+      const cut = inferSpikes(out.slice(0, n), k, { lambda: 0 });
+      let minCut = 0;
+      for (let i = n - 20; i < n; i++) minCut = Math.min(minCut, cut[i]);
+      ok('inferSpikes on the cut trace shows the negative edge hook it replaces', minCut < -0.1);
+    }
+  }
+}
+
 // --- summary ----------------------------------------------------------------
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

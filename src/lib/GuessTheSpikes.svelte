@@ -12,6 +12,7 @@
   import Shell from './Shell.svelte';
   import Plot from './Plot.svelte';
   import Celebration from './Celebration.svelte';
+  import BlinkFlag from './BlinkFlag.svelte';
   import {
     makeGrid,
     rasterize,
@@ -32,7 +33,7 @@
   // find the spike under every event, and its hardest honest answer is "there isn't one".
   // Without the dial the game can only ever be won by a good eye; with it, a perfect eye
   // still places spikes that were never fired — which is the point Tab 3 makes in prose.
-  let { wide = false, apIndepMix = 0 } = $props();
+  let { wide = false, apIndepMix = 0, mode = null } = $props();
 
   const DURATION = 40;
   const RATE = 10;
@@ -199,7 +200,7 @@
   const pctR2 = (x) => (Number.isFinite(x) ? x.toFixed(3) : '—');
 </script>
 
-<Shell {wide}>
+<Shell {wide} {mode}>
   {#snippet rail()}
     <div class="rail-title">
       <strong>Guess the spikes</strong>
@@ -333,6 +334,8 @@
 
     {#if phase !== 'revealed'}
       <div class="band">
+        <!-- Until the first spike is placed: after that the player has found the band. -->
+        {#if userSpikes.length === 0}<BlinkFlag text="PLACE SPIKES HERE!" />{/if}
         <div class="band-head"><span class="plot-label">Your spikes ({userSpikes.length}) — click add · shift-click remove · drag move</span></div>
         <div class="band-body">
           <Plot
