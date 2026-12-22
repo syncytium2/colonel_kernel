@@ -5,10 +5,10 @@ this disagrees with the live site, trust the site and re-run the deploy.
 
 | | |
 |---|---|
-| **Deployed at** | 2026-12-20 00:14 UTC |
-| **Commit** | `353c163` — Merge pull request #27 from syncytium2/phone-all-tabs |
-| **Bundle** | `assets/index-DVy-0gIK.js` |
-| **Worker version** | `59f37045-ff4c-450b-8e67-953b26a560bd` |
+| **Deployed at** | 2026-12-22 19:43 UTC |
+| **Commit** | `b304eb0` — Merge pull request #32 from syncytium2/kernel-drag |
+| **Bundle** | `assets/index-7yOw6QWj.js` |
+| **Worker version** | `2282e69e-916e-4ef4-b2e3-eeeb19f37bb6` |
 | **Live** | https://kernel.tonydefazio.com · https://colonel-kernel.tonydefazio.workers.dev |
 
 Verified at deploy time: core tests pass, CSP present in the shipped HTML and on
