@@ -490,22 +490,35 @@
     );
   });
 
-  // The current region's view of that trace. The recovery region is a pure index slice of the
-  // display grid (windowRegion brackets to spikes; same dt, same t0 origin), so the slice is
-  // exact — no resampling, no second placement pass.
-  const recSamples = $derived.by(() => {
-    if (!analyzable || !selected) return null;
-    if (!contaminated || !(apIndepMix > 0)) return selected.samples;
-    const off = Math.round(
-      (recoveryRegion.grid.times[0] - displayRegion.grid.times[0]) / displayRegion.grid.dt,
-    );
+  // A windowed region's view of that trace. Every region windowRegion produces is a pure index
+  // slice of the display grid (it brackets to spikes; same dt, same t0 origin), so the slice is
+  // exact — no resampling, no second placement pass. Returns the region's own samples when the
+  // dial is at zero. EVERY kernel this tab draws must read its trace through here: the
+  // all-regions overlay once read the raw view, so the dial moved the plotted trace while the
+  // default kernel band stood still.
+  function contaminatedSlice(regionGrid, own) {
+    if (!contaminated || !(apIndepMix > 0)) return own;
+    const off = Math.round((regionGrid.times[0] - displayRegion.grid.times[0]) / displayRegion.grid.dt);
     const src = contaminated.samples;
-    const out = new Float64Array(selected.samples.length);
+    const out = new Float64Array(own.length);
     for (let k = 0; k < out.length; k++) {
       const i = off + k;
-      out[k] = i >= 0 && i < src.length ? src[i] : selected.samples[k];
+      out[k] = i >= 0 && i < src.length ? src[i] : own[k];
     }
     return out;
+  }
+
+  // The same windowed view with the selected column swapped for its contaminated slice.
+  function withApIndependent(v) {
+    if (!contaminated || !(apIndepMix > 0)) return v;
+    const rois = v.rois.slice();
+    rois[selectedCol] = { ...rois[selectedCol], samples: contaminatedSlice(v.grid, rois[selectedCol].samples) };
+    return { ...v, rois };
+  }
+
+  const recSamples = $derived.by(() => {
+    if (!analyzable || !selected) return null;
+    return contaminatedSlice(recoveryRegion.grid, selected.samples);
   });
 
   // One noise realization for the selected ROI (region + column + noise level).
@@ -783,8 +796,9 @@
   const regionOverlays = $derived.by(() => {
     if (!recording || !xlsxApi || !hasRegions) return null;
     return metaRegions.map((r) => {
-      const v = xlsxApi.windowRegion(recording, r, protocolOpts);
-      if (!v.analyzable) return null;
+      const raw = xlsxApi.windowRegion(recording, r, protocolOpts);
+      if (!raw.analyzable) return null;
+      const v = withApIndependent(raw); // the dial reaches this band too, not only the current region
       const rr = recoverRegion(v, { col: selectedCol, lambda, stability: false });
       if (!rr.analyzable) return null;
       // recoverRegion (core, untouched) computes fv + pm; method 3 is recovered region-local
