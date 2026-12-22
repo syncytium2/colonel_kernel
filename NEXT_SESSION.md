@@ -77,7 +77,13 @@ first (canonical), then this.
   data). The 12-18 morning log stays in `senk-ttx_final_20261215/` as the record.
 - **Kernel review finished (Tony, 2026-12-18)** on both folders. Every reviewed window kernel,
   with its verdict, exported for jsMLspike's settings check (`export_mlspike.mjs`, Stage 1 input
-  shape): darkroom `kernel_reviewed_for_jsmlspike_20261218/`.
+  shape): darkroom `kernel_reviewed_for_jsmlspike_20261218/`. Rebuilt in place after interface2
+  re-sent `_151` without ROI 3.
+- **Unitary-event test (2026-12-20)**, asked for by the jsMLspike lane: darkroom
+  `unitary_event_test_20261220/` (README inside).
+- **Kernel figure, LAYOUT DRAFT (2026-12-21/22):** darkroom `kernel_figure_layout_20261221/`.
+  Current is the `_v2` files (A: 2x2 baselines by group; B: a row per group x 7 windows, one
+  colour per group, "n = a of N" per panel); v1 moved to `_superseded_v1/`. Not murderboarded.
 
 ## ▶ Next action
 
@@ -94,6 +100,8 @@ npm run lab-dev
 ## Open items
 
 **Kernel work, Tony's call:**
+- **Kernel figure:** detrend line fitted to the pre-AP stretch only (−5 to −0.5 s, current) or
+  to both ends; then settle the layout and run `/murderboard` on it before it counts as done.
 - **Which masked estimator counts.** The r4 run shows `finite` piling up at the +5 s edge on
   heavy-firing masked windows, where `fft-flagged` does not (detail in the run's README). The
   page default is `finite`.
@@ -139,6 +147,9 @@ Method 2 fit failures, and the rest. Do not start them without Tony.
   worktree left, viewer stopped. interface2's `_test` export folders deleted (Tony, 2026-12-18).
   Still present, not asked about: `rawF_kernel_test/_provisional/` (the 12-14 senk/TTX
   provisional exports).
+- **Untracked `shots/` in the repo root** (2026-12-16: `review-senk.png`, `review-ttx.png`,
+  screenshots of the review pages). They show unpublished data: never commit them. Move to the
+  darkroom or delete, Tony's call.
 
 ## Conventions that bite
 
