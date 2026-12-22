@@ -46,6 +46,7 @@
   // SheetJS-free (region helpers are injected via xlsxApi), so importing it here does
   // NOT pull SheetJS into the main chunk (FOUNDATIONS §6 code-split).
   import SummaryReport from './SummaryReport.svelte';
+  import ModeSwitch from './ModeSwitch.svelte';
   import { buildRecordingSummary } from './core/recording-summary.js';
 
   // Shared plot-width preference from App (2026-07-03 layout unification): false =
@@ -68,11 +69,12 @@
     // arrives UNCONTAMINATED for that reason: the events are placed here, once.
     // A what-if dial, never a correction.
     apIndepMix = 0,
+    mode = null, // Learn | Play switch (ModeSwitch), rendered by Shell
   } = $props();
 
   // Pipeline constants — match the validated lab driver / machinery check.
   // User-settable kernel + STA windows (2026-07-03). Were consts WIN=5 / staWinS=2; now state so
-  // the recovered-kernel and STA extents can be dialed. Kernel default ±5 s, STA default ±1 s.
+  // the recovered-kernel and STA extents can be dialed. Kernel default ±5 s (fitted to the source kernel on a Tab 1 handoff), STA default ±1 s.
   let winS = $state(5); // kernel half-window (s); windowSamples = round(winS/dt) (ADR-0004)
   let staWinS = $state(1); // STA half-window (s)
   let rasterMode = $state('binned'); // spike raster display: 'binned' counts | 'raw' spike times
@@ -202,6 +204,7 @@
   // single-region recording is always current via effectiveCurrentIdx.
   let currentRegionIdx = $state(null); // zoom-selected current region; null = full view, no current (ADR-0028 §2)
   let bandMode = $state('all'); // kernel band: 'all' (every region's kernel+STA) | 'current' (current region alone)
+  let showSta = $state(true); // kernel box: draw the STA beside the kernel(s), or hide it to read the kernel alone
 
   async function handleFiles(fileList) {
     const file = fileList && fileList[0];
@@ -268,6 +271,7 @@
       recording = loadCsv(handoff.csv, { source: handoff.label });
       fileName = handoff.label;
       sourceKernel = handoff.sourceKernel ?? null;
+      winS = fitWindow(sourceKernel);
       resetSlice();
       error = null;
     } catch (e) {
@@ -275,6 +279,19 @@
       recording = null;
     }
   });
+  // A handed-off kernel can outlast the ±5 s default (Tab 1 now defaults to a 10 s calcium decay
+  // and reaches 20 s): size the window to where the source kernel falls below 2% of its peak, plus
+  // 10% headroom, on the slider's 0.5 s steps. A real file keeps the 5 s default (no ground truth).
+  function fitWindow(src) {
+    if (!src) return 5;
+    let peak = 0;
+    for (const v of src.samples) peak = Math.max(peak, Math.abs(v));
+    let reach = 0;
+    for (let k = 0; k < src.lag.length; k++) {
+      if (Math.abs(src.samples[k]) > 0.02 * peak) reach = Math.max(reach, Math.abs(src.lag[k]));
+    }
+    return Math.min(40, Math.max(5, Math.ceil((reach * 1.1) / 0.5) * 0.5));
+  }
   // A dropped file has no ground truth — clear any stale source overlay from a prior handoff.
   function clearSourceKernel() {
     sourceKernel = null;
@@ -399,7 +416,9 @@
   const gridTimes = $derived(displayAnalyzable ? Array.from(displayRegion.grid.times) : []);
   const xRange = $derived(displayAnalyzable ? [displayRegion.meta.t0, displayRegion.meta.tEnd] : null);
   const xView = $derived(zoomRange ?? xRange);
-  const kernelXRange = [-winS, winS]; // the overlay axis; STA (±staWinS) sits inside it.
+  // $derived, not a const: a plain const captured winS once, so the window slider recomputed
+  // the kernel but never widened the axis it was drawn on (fixed 2026-12-22).
+  const kernelXRange = $derived([-winS, winS]); // the overlay axis; STA (±staWinS) sits inside it.
 
   // Metadata regions as low-alpha Okabe-Ito background shading on the recording-time bands —
   // always shown (zoom-driven model: regions are visible at every zoom; ADR-0028).
@@ -840,7 +859,7 @@
         const alpha = hi == null ? 0.95 : cur ? 1 : 0.38;
         const w = cur ? 2.8 : hi == null ? 1.8 : 1.2;
         series.push({ ys: nv(ov.kernelV), stroke: hexToRgba(hue, alpha), width: w, dash: null, type: 'kernel' });
-        series.push({ ys: nv(ov.staV), stroke: hexToRgba(hue, alpha), width: Math.max(1, w - 0.8), dash: [6, 4], type: 'sta' });
+        if (showSta) series.push({ ys: nv(ov.staV), stroke: hexToRgba(hue, alpha), width: Math.max(1, w - 0.8), dash: [6, 4], type: 'sta' });
       });
     } else if (analysis) {
       // The current region's kernel + STA. When the recording has metadata regions, the
@@ -852,7 +871,7 @@
       const kColor = hue ?? 'var(--series-you)';
       const sColor = hue ?? '#e76f51';
       if (kv) series.push({ ys: nv(kv), stroke: kColor, width: 2.4, dash: null, type: 'kernel' });
-      series.push({ ys: nv(sv), stroke: sColor, width: hue ? 1.8 : 2, dash: hue ? [6, 4] : null, type: 'sta' });
+      if (showSta) series.push({ ys: nv(sv), stroke: sColor, width: hue ? 1.8 : 2, dash: hue ? [6, 4] : null, type: 'sta' });
     }
     // Source (ground-truth) kernel from the Tab 1 handoff (ADR-0034): a dashed reference so the
     // eye can read recovered vs. the kernel that GENERATED the data. Only present for a handoff
@@ -874,7 +893,7 @@
   // uPlot fixes its series count at init, so remount the band Plot ({#key}) when the count/
   // config changes. Value-only changes update in place.
   const kernelBandKey = $derived(
-    kernelBand ? `${kernelBand.series.length}-${railedHidden}-${effectiveCurrentIdx}-${bandMode}` : 'none',
+    kernelBand ? `${kernelBand.series.length}-${railedHidden}-${effectiveCurrentIdx}-${bandMode}-${showSta}-${winS}` : 'none',
   );
   // Whether the band is drawing ALL regions (multi-region, toggle 'all' or no current region).
   const bandShowsAll = $derived(
@@ -902,13 +921,13 @@
         });
       });
       note =
-        'solid = kernel · dashed = STA' + (effectiveCurrentIdx != null ? ' · current = bold' : '');
+        (showSta ? 'solid = kernel · dashed = STA' : 'kernels only · STA hidden') + (effectiveCurrentIdx != null ? ' · current = bold' : '');
     } else if (analysis) {
       const hue = hasRegions && effectiveCurrentIdx != null ? regionColor(effectiveCurrentIdx) : null;
       if (!railedHidden) keys.push({ label: 'recovered kernel', color: hue ?? 'var(--series-you)', dashed: false });
       // With a region hue the two curves share a color and separate by dash; without one they
       // separate by color and the STA is drawn SOLID. The key has to say whichever is true.
-      keys.push({ label: 'STA', color: hue ?? '#e76f51', dashed: !!hue });
+      if (showSta) keys.push({ label: 'STA', color: hue ?? '#e76f51', dashed: !!hue });
     }
     // The Tab 1 handoff's known kernel — the ground truth the recovery is judged against.
     if (sourceKernel) keys.push({ label: 'source kernel', color: 'var(--series-truth)', dashed: true });
@@ -1003,6 +1022,9 @@
   ondrop={onDrop}
 >
   {#if !recording}
+    <!-- No Shell (so no sidebar) until a recording loads; the Learn | Play switch still has to
+         be reachable, or the game is unreachable from an empty Tab 2. -->
+    {#if mode}<div class="emptymode"><ModeSwitch {mode} /></div>{/if}
     <!-- Not role="button": this is a drop TARGET with no click handler, and the false
          role made assistive tech announce the entire panel — spec paragraph and all —
          as one button label. The real control is the file input inside, which is now
@@ -1054,7 +1076,7 @@
          region) + a stage of co-equal plot bands. The recon trace + raster show the WHOLE
          recording; §3/kernel are regional (current region, double-click-selected). -->
     <!-- Shared 20/80 shell (2026-07-03): rail controls · summary(§3 checks) · square kernel · bands. -->
-    <Shell {wide}>
+    <Shell {wide} {mode}>
       {#snippet rail()}
         <!-- ADR-0028: tab title folded into the rail (the top row is tab nav only). -->
         <div class="railtitle">
@@ -1081,7 +1103,7 @@
             ROI), a <code>spikes</code> sheet of AP times in seconds, and an optional
             <code>metadata</code> sheet of regions. Every data cell a number, one shared
             clock starting at 0. Region <em>names</em> pick the analysis window — see
-            Tab 0 for the full rules.
+            Tab 4 for the full rules.
           </p>
           <p>
             Start from the template —
@@ -1159,7 +1181,7 @@
             </label>
             <label class="ctl">
               <span>Kernel window ±(s)</span>
-              <input type="range" min="1" max="10" step="0.5" bind:value={winS} />
+              <input type="range" min="1" max="40" step="0.5" bind:value={winS} />
               <output>{winS.toFixed(1)}</output>
             </label>
             <label class="ctl">
@@ -1497,7 +1519,10 @@
            long descriptive label is trimmed to fit the square (full text stays in the ADRs). -->
       {#snippet kernelPanel()}
         <div class="sq-label">
-          <span>{#if bandShowsAll}all kernels + STA — lag (s){:else}kernel + STA — lag (s){/if}</span>
+          <span>{bandShowsAll ? 'all kernels' : 'kernel'}{showSta ? ' + STA' : ''} — lag (s)</span>
+          <label class="sta-toggle" title="Show or hide the spike-triggered average beside the recovered kernel">
+            <input type="checkbox" bind:checked={showSta} /> STA
+          </label>
           {#if overlayMode === 'normalized'}<span class="norm-badge" title="shape only, peaks scaled to 1; amplitude is in the readout">NORM</span>
           {:else if overlayMode === 'kernels'}<span class="norm-badge" title="STA overflows honestly on one shared axis (ADR-0029)">AXIS: KERNELS</span>
           {:else if overlayMode === 'sta'}<span class="norm-badge" title="kernels sit small on the same axis (ADR-0029)">AXIS: STA</span>{/if}
@@ -1734,6 +1759,7 @@
     outline-offset: 3px;
     border-radius: 4px;
   }
+  .emptymode { max-width: 320px; margin: 0 0 12px; }
   .dropzone {
     border: 1.5px dashed var(--border);
     border-radius: 10px;
@@ -2005,6 +2031,7 @@
     font-weight: 500;
   }
 
+  .sta-toggle { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 500; color: var(--text); cursor: pointer; margin-left: auto; }
   .norm-badge {
     margin-left: 8px;
     padding: 1px 7px;

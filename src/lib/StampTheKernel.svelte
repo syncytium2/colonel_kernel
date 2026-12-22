@@ -18,6 +18,7 @@
   import Shell from './Shell.svelte';
   import Plot from './Plot.svelte';
   import Celebration from './Celebration.svelte';
+  import BlinkFlag from './BlinkFlag.svelte';
   import {
     makeGrid,
     rasterize,
@@ -32,7 +33,7 @@
   // target that NO number of stamps can build — which is the forward-direction statement of
   // the same fact Tab 2 states as a failed fit: if the trace holds calcium no spike caused,
   // `spikes ⊗ kernel` cannot reproduce it, and no amount of play makes it.
-  let { wide = false, apIndepMix = 0 } = $props();
+  let { wide = false, apIndepMix = 0, mode = null } = $props();
 
   const DURATION = 30; // s
   const RATE = 10;
@@ -211,7 +212,7 @@
   const pctR2 = (x) => (Number.isFinite(x) ? x.toFixed(3) : '—');
 </script>
 
-<Shell {wide}>
+<Shell {wide} {mode}>
   {#snippet rail()}
     <div class="rail-title">
       <strong>Stamp the kernel</strong>
@@ -319,6 +320,8 @@
     </div>
 
     <div class="band axis">
+      <!-- Shown only while there is something left to stamp. -->
+      {#if remaining.length}<BlinkFlag text="STAMP HERE!" color="var(--series-spikes)" />{/if}
       <div class="band-head">
         <span class="plot-label">
           Spikes — click each one to stamp its kernel into the output{#if remaining.length}&nbsp;({remaining.length} left){/if}
@@ -426,4 +429,5 @@
   .band-head .key i { width: 3px; height: 9px; border-radius: 1px; display: inline-block; }
   .band-head .key i.todo { background: var(--series-spikes); }
   .band-head .key i.done { background: var(--series-truth); height: 5px; }
+
 </style>

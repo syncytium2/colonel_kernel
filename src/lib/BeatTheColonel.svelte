@@ -17,6 +17,7 @@
   import Shell from './Shell.svelte';
   import Plot from './Plot.svelte';
   import Celebration from './Celebration.svelte';
+  import BlinkFlag from './BlinkFlag.svelte';
   import {
     makeGrid,
     rasterize,
@@ -34,7 +35,7 @@
 
   // The AP-independent dial (ADR-0050) reaches the games too — here it decides how much of
   // the recording neither you nor the Colonel can fit, whatever kernel either of you brings.
-  let { wide = false, apIndepMix = 0 } = $props();
+  let { wide = false, apIndepMix = 0, mode = null } = $props();
 
   // Fixed, game-sized timebase (short recording → snappy + readable).
   const DURATION = 60; // s
@@ -243,7 +244,7 @@
   const pctR2 = (x) => (Number.isFinite(x) ? x.toFixed(3) : '—');
 </script>
 
-<Shell {wide}>
+<Shell {wide} {mode}>
   {#snippet rail()}
     <div class="rail-title">
       <strong>Beat the Colonel</strong>
@@ -257,6 +258,8 @@
     </div>
 
     <div class="field">
+      <!-- The player's only controls are these sliders; flag them while the round is live. -->
+      {#if phase === 'play'}<BlinkFlag text="TUNE YOUR KERNEL HERE!" />{/if}
       <div class="params">
         <label class="slider"><span>τ rise (s)</span>
           <input type="range" min="0.01" max="0.3" step="0.01" bind:value={uTauRise} />

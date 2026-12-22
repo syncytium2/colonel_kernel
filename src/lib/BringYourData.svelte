@@ -1,5 +1,5 @@
 <script>
-  // Tab 0 — "Bring your own data". The on-ramp for the question the app never
+  // Tab 4 — "Bring your own data" (moved here from Tab 0). The on-ramp for the question the app never
   // answered anywhere: what file do I need, and how do I make it?
   //
   // Tab 2 accepted a drop and named two extensions, but nothing in the app stated the

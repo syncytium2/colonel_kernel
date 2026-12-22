@@ -8,6 +8,8 @@
   import Help from './lib/Help.svelte';
   import Tab3 from './lib/Tab3.svelte';
   import ApIndependentBar from './lib/ApIndependentBar.svelte';
+  import BringYourData from './lib/BringYourData.svelte';
+  import BlinkFlag from './lib/BlinkFlag.svelte';
   import {
     makeGrid,
     rasterize,
@@ -35,9 +37,10 @@
     if (h === 'lab' && import.meta.env.DEV) return LAB_TAB;
     if (h === 'lab-review' && import.meta.env.DEV) return LAB_REVIEW_TAB;
     if (h === 'review' && import.meta.env.DEV) return REVIEW_TAB;
-    if (h === 'tab3') return 3;
-    if (h === 'tab2') return 2;
-    if (h === 'tab1') return 1;
+    if (h === 'tab4' || h === 'data') return 4;
+    if (h === 'tab3' || h === 'tab3-play') return 3;
+    if (h === 'tab2' || h === 'tab2-play') return 2;
+    if (h === 'tab1' || h === 'tab1-play') return 1;
     if (h === 'tab0' || h === 'help' || h === 'start') return 0;
     return 0;
   }
@@ -92,20 +95,34 @@
   // Shared width preference for the plot shell (both tabs). false = capped (1600px),
   // true = full-bleed. A view pref only; lives here so Tab 1 and Tab 2 obey one toggle.
   let wide = $state(false);
-  // Per-tab "Challenge" modes. Tab-local; Learn mode is unchanged.
-  let challenge1 = $state(false); // Tab 1 · Stamp the kernel
-  let challenge2 = $state(false); // Tab 2 · Beat the Colonel
-  let challenge3 = $state(false); // Tab 3 · Guess the spikes
+  // Per-tab game ("Play") modes. Tab-local; Learn mode is unchanged. Switched from the top of
+  // each tab's own sidebar (ModeSwitch via Shell), not from the nav. #tab1-play etc. open one.
+  const playHash = typeof location === 'undefined' ? '' : location.hash.replace('#', '');
+  let challenge1 = $state(playHash === 'tab1-play'); // Tab 1 · Stamp the kernel
+  let challenge2 = $state(playHash === 'tab2-play'); // Tab 2 · Beat the Colonel
+  let challenge3 = $state(playHash === 'tab3-play'); // Tab 3 · Guess the spikes
+  // Build provenance for the header (vite.config define; '' when built outside git).
+  const BUILD_BORN = typeof __BUILD_BORN__ !== 'undefined' ? __BUILD_BORN__ : '';
+  const BUILD_UPDATED = typeof __BUILD_UPDATED__ !== 'undefined' ? __BUILD_UPDATED__ : '';
+  const BUILD_COMMIT = typeof __BUILD_COMMIT__ !== 'undefined' ? __BUILD_COMMIT__ : '';
+  const BUILD_LINE = [
+    BUILD_BORN && `born ${BUILD_BORN}`,
+    BUILD_UPDATED && `updated ${BUILD_UPDATED}`,
+    BUILD_COMMIT && `v${BUILD_COMMIT}`,
+  ].filter(Boolean).join(' · ');
+  const mode1 = $derived({ play: challenge1, label: 'Stamp the kernel', onchange: (v) => (challenge1 = v) });
+  const mode2 = $derived({ play: challenge2, label: 'Beat the Colonel', onchange: (v) => (challenge2 = v) });
+  const mode3 = $derived({ play: challenge3, label: 'Guess the spikes', onchange: (v) => (challenge3 = v) });
   // Kernel peak height in dF/F₀ (ADR-0031 follow-up). Builders emit a peak-1
   // shape; this scales it to a realistic transient height so the imported
   // measurement noise (σ ≈ 0.0024 dF/F₀, ADR-0015) actually bites. Universal to
   // all shapes, so it lives here — not per-kernel — and survives a shape switch.
-  let kernelAmp = $state(0.1);
-  // Kernel display half-window (s), user-settable. Was derived from the kernel's own support
-  // (~2 s for the calcium default → looked "cropped at 2 s"); now an explicit ±window, default
-  // ±5 s, zero-padded past the kernel's support. Also sets the extent of the source-kernel
-  // overlay carried into Tab 2 (ADR-0034).
-  let kernelWinS = $state(5);
+  let kernelAmp = $state(1);
+  // Kernel display half-window (s). FIXED at ±40 s so the axes never move under a drag: the
+  // kernel visibly grows and shrinks against a still frame. Was a ±1–10 s slider (default 5);
+  // before that, derived from the kernel's own support. Zero-padded past the kernel's support.
+  // Also sets the extent of the source-kernel overlay carried into Tab 2 (ADR-0034).
+  const kernelWinS = 40;
 
   // Measurement-noise tool (ADR-0031): AWGN injected on the convolution OUTPUT
   // (measurement noise on the synthesized dF/F₀ trace), calibrated in cohort-typical
@@ -277,7 +294,7 @@
   const kernelDisplay = $derived.by(() => {
     const L = kernel.samples.length;
     const origin = kernel.zeroIndex;
-    const win = Math.max(1, Math.round(kernelWinS / grid.dt)); // half-window in samples (user-set ±window)
+    const win = Math.max(1, Math.round(kernelWinS / grid.dt)); // half-window in samples (fixed ±40 s)
     const len = 2 * win + 1;
     const t = new Array(len);
     const v = new Array(len);
@@ -290,6 +307,48 @@
     return { t, v, winSeconds: win * grid.dt };
   });
   const kernelXRange = $derived([-kernelDisplay.winSeconds, kernelDisplay.winSeconds]);
+
+  // Direct manipulation of the kernel plot: drag up/down = peak height, left/right = stretch
+  // the kernel in time (every time constant scaled by one factor). The drag drives the SAME
+  // parameters the sliders bind, so the kernel stays inside the parameterized library
+  // (ADR-0003, no freehand kernels) and the sliders follow the hand.
+  //
+  // Both axes are FIXED (±40 s above, 0–3 dF/F₀ here) for this to read as stretching: an
+  // autoscaled axis rescales to the new kernel and the curve looks unchanged. The peak's slider
+  // and drag stop at the top of the axis, so the kernel can never leave the plot.
+  const AMP_MAX = 3; // peak (dF/F₀) — deliberately far past physiology; Tab 1 is a playground
+  const kernelYRange = [-0.06, AMP_MAX];
+  let kernelDrag = $state(null); // { x0, y0, w, h, amp0, params0 } while dragging
+
+  const snap = (v, p) => {
+    const c = Math.min(p.max, Math.max(p.min, v));
+    return Number((Math.round(c / p.step) * p.step).toFixed(4));
+  };
+  function kernelDragStart(e) {
+    if (e.button !== 0) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    kernelDrag = {
+      x0: e.clientX, y0: e.clientY, w: r.width, h: r.height,
+      amp0: kernelAmp, params0: { ...params },
+    };
+  }
+  function kernelDragMove(e) {
+    if (!kernelDrag) return;
+    const d = kernelDrag;
+    // Multiplicative in both directions, so the same hand movement means the same proportional
+    // change at any size: the plot's full height is ×16 on the peak, its full width ×32 on
+    // every time constant.
+    const ampFactor = Math.pow(2, (4 * (d.y0 - e.clientY)) / d.h);
+    const timeFactor = Math.pow(2, (5 * (e.clientX - d.x0)) / d.w);
+    kernelAmp = snap(d.amp0 * ampFactor, { min: 0.01, max: AMP_MAX, step: 0.01 });
+    const next = {};
+    for (const p of kernelEntry.params) next[p.key] = snap(d.params0[p.key] * timeFactor, p);
+    params = next;
+  }
+  function kernelDragEnd() {
+    kernelDrag = null;
+  }
 
   // Lab pages only: the nav can fold. Never true in a production build (the lab tabs are
   // unreachable there), so the public app's nav is unchanged.
@@ -308,27 +367,23 @@
        h1 on every tab; Tab 0's hero no longer repeats it. -->
   <header class="topbar">
   <a class="home" href="https://tonydefazio.com/" aria-label="Back to tonydefazio.com">&larr;<span class="home-text">&nbsp;tonydefazio.com</span></a>
-  <h1 class="apptitle">Colonel Kernel</h1>
+  <!-- Title with the build's provenance under it, on every tab: born (root commit), updated
+       (the built commit's date) and version (that commit's short hash — the id DEPLOYED.md
+       records). Baked in at build time; the CSP forbids asking for any of it at runtime. -->
+  <div class="titleblock">
+    <h1 class="apptitle">Colonel Kernel</h1>
+    {#if BUILD_LINE}
+      <span class="buildinfo">
+        {BUILD_LINE}
+      </span>
+    {/if}
+  </div>
   <nav class="tabs">
     <button class:active={tab === 0} onclick={() => (tab = 0)} title="What this tool is + the mathematical reference">0 · Start here</button>
     <button class:active={tab === 1} onclick={() => (tab = 1)}>1 · Convolution</button>
     <button class:active={tab === 2} onclick={goToTab2} title="loads the current Tab 1 signal for recovery">2 · Kernel recovery</button>
     <button class:active={tab === 3} onclick={() => (tab = 3)} title="naive spike inference — honest illustration (in development)">3 · Spike inference</button>
-    {#if tab === 1}
-      <button class="challengebtn" class:on={challenge1} onclick={() => (challenge1 = !challenge1)} title="Stamp the kernel — drop a copy of the kernel at each spike and watch them sum">
-        {challenge1 ? '← Back to Learn' : '🎯 Stamp the kernel'}
-      </button>
-    {/if}
-    {#if tab === 2}
-      <button class="challengebtn" class:on={challenge2} onclick={() => (challenge2 = !challenge2)} title="Beat the Colonel — design a kernel to beat the deconvolution">
-        {challenge2 ? '← Back to Analyze' : '🎯 Beat the Colonel'}
-      </button>
-    {/if}
-    {#if tab === 3}
-      <button class="challengebtn" class:on={challenge3} onclick={() => (challenge3 = !challenge3)} title="Guess the spikes — infer the spike train that made the trace">
-        {challenge3 ? '← Back to Learn' : '🎯 Guess the spikes'}
-      </button>
-    {/if}
+    <button class:active={tab === 4} onclick={() => (tab = 4)} title="Download a working template and get your own recording into Tab 2">4 · Your data</button>
     {#if LabExtraction}
       <button class="labbtn" class:active={tab === LAB_TAB} onclick={() => (tab = LAB_TAB)} title="Lab only, dev server only: kernels from raw fluorescence">LAB · Kernel extraction</button>
     {/if}
@@ -354,12 +409,16 @@
        (`calcium = spikes ⊗ kernel`) is assumed by all three of them, so the means of
        breaking it should not have to be hunted for on any of them. Hidden on Tab 0, whose
        premise figure is a composed argument rather than a signal this governs. -->
-  {#if tab !== 0 && tab !== LAB_TAB && tab !== LAB_REVIEW_TAB && tab !== REVIEW_TAB}
+  {#if tab !== 0 && tab !== 4 && tab !== LAB_TAB && tab !== LAB_REVIEW_TAB && tab !== REVIEW_TAB}
     <ApIndependentBar bind:mix={apIndepMix} {tab} />
   {/if}
 
   {#if tab === 0}
     <Help onNavigate={navFromHelp} />
+  {:else if tab === 4}
+    <!-- Tab 4 — getting a recording in. Was a section near the foot of Tab 0, ~80% down a long
+         page; a tab of its own puts it where a reader who already has data looks for it. -->
+    <div class="datapage"><BringYourData onNavigate={navFromHelp} /></div>
   {:else if tab === LAB_TAB}
     {#if LabExtraction}<LabExtraction />{/if}
   {:else if tab === LAB_REVIEW_TAB}
@@ -368,13 +427,13 @@
     {#if ReviewPage}<ReviewPage />{/if}
   {:else if tab === 2}
     {#if challenge2}
-      <BeatTheColonel {wide} {apIndepMix} />
+      <BeatTheColonel {wide} {apIndepMix} mode={mode2} />
     {:else}
-      <Tab2 {wide} {handoff} {apIndepMix} />
+      <Tab2 {wide} {handoff} {apIndepMix} mode={mode2} />
     {/if}
   {:else if tab === 3}
     {#if challenge3}
-      <GuessTheSpikes {wide} {apIndepMix} />
+      <GuessTheSpikes {wide} {apIndepMix} mode={mode3} />
     {:else}
       <!-- Tab 3 deconvolves the very signal Tab 1 synthesized (§11.3), so it takes the
            contaminated trace and the dial's numbers read-only — the one control that sets
@@ -393,12 +452,13 @@
         {apIndepMix}
         apIndepEvents={contaminated.events.length}
         apIndepShare={contaminated.share}
+        mode={mode3}
       />
     {/if}
   {:else if tab === 1 && challenge1}
-    <StampTheKernel {wide} {apIndepMix} />
+    <StampTheKernel {wide} {apIndepMix} mode={mode1} />
   {:else}
-    <Shell {wide}>
+    <Shell {wide} mode={mode1}>
       <!-- LEFT RAIL — tools (was the top controls card; folded into the 20% rail). -->
       {#snippet rail()}
         <div class="rail-title">
@@ -435,13 +495,8 @@
             {/each}
             <label class="slider">
               <span>peak (dF/F₀)</span>
-              <input type="range" min="0.01" max="1" step="0.01" bind:value={kernelAmp} />
+              <input type="range" min="0.01" max={AMP_MAX} step="0.01" bind:value={kernelAmp} />
               <output>{kernelAmp.toFixed(2)}</output>
-            </label>
-            <label class="slider">
-              <span>window ±(s)</span>
-              <input type="range" min="1" max="10" step="0.5" bind:value={kernelWinS} />
-              <output>{kernelWinS.toFixed(1)}</output>
             </label>
           </div>
         </div>
@@ -521,14 +576,26 @@
 
       <!-- SQUARE KERNEL — the operator on its own ±lag axis (ADR-0004/0009). -->
       {#snippet kernelPanel()}
-        <div class="sq-label">Kernel — lag (s)</div>
-        <div class="sq-body">
+        <BlinkFlag text="change the kernel!" />
+        <div class="sq-label">Kernel — lag (s) <span class="sq-hint">drag to stretch ↕ ↔</span></div>
+        <!-- The drag layer sits over the plot; the sliders remain the keyboard path. -->
+        <div
+          class="sq-body kernel-drag"
+          class:dragging={kernelDrag}
+          role="presentation"
+          title="Drag up/down to change the peak, left/right to stretch the kernel in time"
+          onpointerdown={kernelDragStart}
+          onpointermove={kernelDragMove}
+          onpointerup={kernelDragEnd}
+          onpointercancel={kernelDragEnd}
+        >
           <Plot
             fill
             xs={kernelDisplay.t}
             ys={kernelDisplay.v}
             color="var(--series-you)"
             xRange={kernelXRange}
+            yRange={kernelYRange}
             xLabel="lag (s)"
             zeroLine
           />
@@ -641,6 +708,8 @@
     white-space: nowrap;
   }
   .home:hover { text-decoration: underline; }
+  .titleblock { flex: none; display: flex; flex-direction: column; }
+  .buildinfo { font-family: var(--mono); font-size: 10.5px; color: var(--text); white-space: nowrap; }
   .apptitle {
     flex: none;
     margin: 0;
@@ -685,15 +754,10 @@
   .tabs button.labbtn {
     border: 1px dashed var(--muted, #888);
   }
-  .challengebtn {
-    border-color: var(--accent-border) !important;
-    color: var(--accent) !important;
-    font-weight: 600;
-  }
-  .challengebtn.on {
-    background: var(--accent) !important;
-    color: #fff !important;
-    border-color: var(--accent) !important;
+  /* Tab 4 scrolls like Tab 0 and matches its reading width. */
+  .datapage {
+    max-width: 860px; width: 100%; margin: 0 auto; padding: 16px 4px 60px;
+    overflow-y: auto; flex: 1; min-height: 0;
   }
   .widthbtn {
     margin-left: auto; /* push the width toggle to the right edge of the nav */
@@ -717,6 +781,7 @@
     .home { font-size: 18px; line-height: 1; }
     .home-text { display: none; }
     .apptitle { font-size: 15px; }
+    .buildinfo { display: none; } /* no room on a phone; Tab 0 still says born / updated */
     .tabs { gap: 5px; }
     .tabs button {
       font-size: 13px;
@@ -839,6 +904,10 @@
   /* --- square kernel inner --- */
   .sq-label { font-size: 12px; font-weight: 500; color: var(--text-h); margin-bottom: 4px; flex: none; }
   .sq-body { flex: 1; min-height: 0; }
+  .sq-hint { font-weight: 400; color: var(--text); opacity: 0.7; margin-left: 6px; }
+  /* touch-action: none so a finger drag deforms the kernel instead of scrolling the page. */
+  .kernel-drag { cursor: grab; touch-action: none; user-select: none; }
+  .kernel-drag.dragging { cursor: grabbing; }
 
   /* --- time-course bands --- */
   .band {

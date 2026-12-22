@@ -15,7 +15,7 @@
   // the ringing and negative lobes are the lesson.
   import Shell from './Shell.svelte';
   import Plot from './Plot.svelte';
-  import { inferSpikes, inferenceReport } from './core/index.js';
+  import { inferSpikesFromFull, inferenceReport } from './core/index.js';
 
   let {
     wide = false,
@@ -33,6 +33,7 @@
     apIndepMix = 0,
     apIndepEvents = 0,
     apIndepShare = 0,
+    mode = null, // Learn | Play switch (ModeSwitch), rendered by Shell
   } = $props();
 
   // Regularization for the naive inverse. λ = 0 is the pure noise-amplifying
@@ -40,18 +41,15 @@
   // the user can push to 0 ("watch it fail") or raise (blur the deltas away).
   let lambda = $state(0.05);
 
-  // The trace we actually deconvolve is the measured fluorescence sampled on the
-  // recording grid (drop the convolution tail so it aligns with the input grid).
-  const traceOnGrid = $derived.by(() => {
+  // Deconvolve the WHOLE measured trace, convolution tail included, then keep the
+  // recording-grid samples. Cutting the trace at the end of the recording first turned a
+  // still-elevated tail into a step to zero, which deconvolved as a negative hook at the
+  // right edge (visible once AP-independent calcium landed near the end, 2026-12-22).
+  const recovered = $derived.by(() => {
+    if (!kernel) return [];
     const n = grid?.n ?? gridTimes.length;
-    const out = new Float64Array(n);
-    for (let i = 0; i < n; i++) out[i] = traceValues[i] ?? 0;
-    return out;
+    return Array.from(inferSpikesFromFull(traceValues, kernel, n, { lambda }));
   });
-
-  const recovered = $derived.by(() =>
-    kernel ? Array.from(inferSpikes(traceOnGrid, kernel, { lambda })) : [],
-  );
   const report = $derived.by(() => inferenceReport(recovered, rasterSamples));
 
   // --- co-registered recording-time x (ADR-0030), same idiom as Tab 1 ---
@@ -81,7 +79,7 @@
 <!-- compactTop: this tab's square shows the ASSUMED kernel — an input the user picked on Tab 1,
      not a result — so it does not earn 42vh of the viewport while the recovered input, which is
      what this tab exists to show, is squeezed underneath it. -->
-<Shell {wide} compactTop>
+<Shell {wide} {mode} compactTop>
   {#snippet rail()}
     <div class="rail-title">
       <strong>Tab 3 · Spike inference</strong>
